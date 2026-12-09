@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-maroon-900: #631414;
+  --color-maroon-800: #7F1D1D;
+  --color-maroon-700: #881337;
+  --color-maroon-100: #FDF2F2;
+  --color-maroon-200: #F8D7DA;
+
+  --color-charcoal-950: #1C1917;
+  --color-charcoal-900: #292524;
+  --color-charcoal-700: #44403C;
+  --color-charcoal-500: #78716C;
+  --color-charcoal-300: #D6D3D1;
+  --color-charcoal-200: #E7E5E4;
+
+  --color-alabaster: #FAF9F6;
+  --color-parchment: #F5F5F4;
+
+  --color-brass-700: #92400E;
+  --color-brass-600: #B45309;
+  --color-brass-500: #D97706;
+  --color-brass-100: #FEF3C7;
+  --color-brass-50: #FFFBEB;
+
+  --color-emerald-forest: #15803D;
+  --color-terracotta: #B91C1C;
+
+  --font-serif-heading: "Merriweather", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans-ui: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: #FAF9F6;
+  color: #1C1917;
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-heading {
+  font-family: "Merriweather", Georgia, Cambria, "Times New Roman", serif;
+}
+
+.font-ui {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+.sigap-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E7E5E4;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.08);
+}
+
+.sigap-input {
+  width: 100%;
+  background-color: #FFFFFF;
+  border: 1px solid #D6D3D1;
+  border-radius: 8px;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  color: #1C1917;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sigap-input::placeholder {
+  color: #A8A29E;
+}
+
+.sigap-input:focus {
+  outline: none;
+  border-color: #7F1D1D;
+  box-shadow: 0 0 0 3px rgba(127, 29, 29, 0.12);
+}
+
+.sigap-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: #7F1D1D;
+  color: #FFFFFF;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.6875rem 1.25rem;
+  border-radius: 8px;
+  border: 1px solid #631414;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 100ms ease, opacity 150ms ease;
+}
+
+.sigap-btn-primary:hover:not(:disabled) {
+  background-color: #881337;
+}
+
+.sigap-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sigap-btn-primary:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.sigap-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: #FFFFFF;
+  color: #292524;
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 0.625rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #D6D3D1;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.sigap-btn-secondary:hover:not(:disabled) {
+  background-color: #F5F5F4;
+  border-color: #A8A29E;
+}
+
+.sigap-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Gaya Cetak Dokumen / Kartu Tamu Resmi */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #1C1917 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .sigap-card {
+    box-shadow: none !important;
+    border: 1px solid #D6D3D1 !important;
+  }
+}

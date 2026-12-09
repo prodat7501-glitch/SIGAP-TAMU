@@ -1,0 +1,157 @@
+import type {
+  DashboardDataResponse,
+  GasEnvelope,
+  InternalRole,
+  InternalUser,
+  LeaderPresenceStatus,
+  LoginResponse,
+  OfficialRecord,
+  PublicStatusResponse,
+  PublicTicketRecord,
+  SubmitGuestCheckInPayload,
+  VisitStatus,
+} from '@/types/sigap';
+
+export const DEFAULT_GAS_API_URL =
+  'https://script.google.com/macros/s/AKfycbzdBKLCxgidgRLoKqDMWOv3-PK5SQm6Es8BGIghmfOYCiMjEuvfeKS2extjEebNEVuh6Q/exec';
+
+export function getGasApiUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_GAS_API_URL?.trim();
+  return configured || DEFAULT_GAS_API_URL;
+}
+
+/**
+ * Mengirim permintaan POST ke Google Apps Script sesuai 05-API-SPEC.md:
+ * Menggunakan Content-Type: text/plain;charset=utf-8 untuk menghindari preflight CORS OPTIONS.
+ */
+async function postGasAction<T>(
+  action: string,
+  payload: Record<string, unknown> = {}
+): Promise<GasEnvelope<T>> {
+  const url = getGasApiUrl();
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({ action, payload }),
+      redirect: 'follow',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error(
+      'Tidak dapat terhubung ke layanan server SIGAP TAMU. Mohon periksa koneksi internet Anda lalu coba kembali.'
+    );
+  }
+
+  const rawText = await response.text();
+  let parsed: GasEnvelope<T>;
+
+  try {
+    parsed = JSON.parse(rawText) as GasEnvelope<T>;
+  } catch {
+    throw new Error(
+      'Server mengembalikan respons yang tidak dapat dibaca. Pastikan deployment Google Apps Script telah aktif dengan akses "Anyone".'
+    );
+  }
+
+  if (!response.ok || parsed.status !== 'success') {
+    throw new Error(
+      parsed.message || 'Permintaan tidak dapat diproses saat ini. Mohon coba beberapa saat lagi.'
+    );
+  }
+
+  return parsed;
+}
+
+export async function fetchPublicStatus(): Promise<GasEnvelope<PublicStatusResponse>> {
+  return postGasAction<PublicStatusResponse>('getPublicStatus', {});
+}
+
+export async function submitGuestCheckIn(
+  payload: SubmitGuestCheckInPayload
+): Promise<GasEnvelope<PublicTicketRecord>> {
+  return postGasAction<PublicTicketRecord>(
+    'submitGuestCheckIn',
+    payload as unknown as Record<string, unknown>
+  );
+}
+
+export async function fetchTicketStatus(
+  kodeTiket: string
+): Promise<GasEnvelope<PublicTicketRecord>> {
+  return postGasAction<PublicTicketRecord>('getTicketStatus', {
+    kode_tiket: kodeTiket.trim().toUpperCase(),
+  });
+}
+
+export async function submitGuestCheckout(
+  kodeTiket: string,
+  ratingLayanan?: number
+): Promise<GasEnvelope<PublicTicketRecord>> {
+  return postGasAction<PublicTicketRecord>('checkoutGuest', {
+    kode_tiket: kodeTiket.trim().toUpperCase(),
+    rating_layanan: ratingLayanan,
+  });
+}
+
+export async function loginInternal(pin: string): Promise<GasEnvelope<LoginResponse>> {
+  return postGasAction<LoginResponse>('loginInternal', { pin: pin.trim() });
+}
+
+export async function fetchDashboardData(
+  token: string
+): Promise<GasEnvelope<DashboardDataResponse>> {
+  return postGasAction<DashboardDataResponse>('getDashboardData', { token });
+}
+
+export async function updateLeaderStatus(params: {
+  token: string;
+  id_pejabat?: string;
+  status_kehadiran: LeaderPresenceStatus;
+  keterangan_publik: string;
+}): Promise<GasEnvelope<OfficialRecord>> {
+  return postGasAction<OfficialRecord>('updateLeaderStatus', params);
+}
+
+export async function updateGuestDisposition(params: {
+  token: string;
+  kode_tiket: string;
+  status_kunjungan: VisitStatus;
+  catatan_pimpinan?: string;
+  tujuan_pejabat?: string;
+}): Promise<GasEnvelope<{ tiket: Record<string, unknown>; diperbarui_oleh: string }>> {
+  return postGasAction('updateGuestDisposition', params);
+}
+
+export async function manageOfficial(params: {
+  token: string;
+  mode?: 'upsert' | 'delete';
+  id_pejabat?: string;
+  nama_pejabat?: string;
+  jabatan?: string;
+  status_kehadiran?: LeaderPresenceStatus;
+  keterangan_publik?: string;
+}): Promise<GasEnvelope<OfficialRecord | { deleted: string }>> {
+  return postGasAction('manageOfficial', params);
+}
+
+export async function fetchUsersInternal(
+  token: string
+): Promise<GasEnvelope<InternalUser[]>> {
+  return postGasAction<InternalUser[]>('getUsersInternal', { token });
+}
+
+export async function manageInternalUser(params: {
+  token: string;
+  user_id?: string;
+  nama_petugas: string;
+  role: InternalRole;
+  pin_akses?: string;
+  status_aktif?: boolean;
+}): Promise<GasEnvelope<InternalUser>> {
+  return postGasAction<InternalUser>('manageInternalUser', params);
+}

@@ -1,0 +1,1343 @@
+/**
+ * ============================================================================
+ * SIGAP TAMU — Backend Google Apps Script (Code.gs)
+ * Sistem Informasi Gerbang Administrasi Pelayanan Tamu
+ * ============================================================================
+ * Spesifikasi:
+ * - Folder Penyimpanan Google Drive: 195nt60UsC7fRb-b387Pz3PIIlnkg9OEk
+ * - Database: Google Sheets aktif (SpreadsheetApp.getActiveSpreadsheet())
+ *   1. STATUS_PIMPINAN
+ *   2. DATA_TAMU
+ *   3. USERS_INTERNAL
+ * - Endpoint Kontrak:
+ *   POST dengan Content-Type: text/plain;charset=utf-8
+ *   Body: JSON.stringify({ action: "...", payload: { ... } })
+ *
+ * CARA SETUP PERTAMA KALI DI GOOGLE APPS SCRIPT:
+ * 1. Tempel seluruh isi file ini ke Code.gs di proyek Google Apps Script
+ *    yang terikat (bound) pada Google Spreadsheet database Anda.
+ * 2. Jalankan fungsi `setupAwal()` sekali dari editor Apps Script untuk:
+ *    - Membuat 3 sheet otomatis beserta header dan data awal
+ *    - Menguji izin akses tulis ke folder Google Drive target
+ * 3. Deploy -> Manage Deployments / New Deployment -> Web App:
+ *    - Execute as: Me
+ *    - Who has access: Anyone
+ * ============================================================================
+ */
+
+var CONFIG = {
+  DRIVE_ROOT_FOLDER_ID: '195nt60UsC7fRb-b387Pz3PIIlnkg9OEk',
+  TIMEZONE: 'Asia/Makassar', // Sesuaikan jika instansi berada di WIB (Asia/Jakarta) atau WIT (Asia/Jayapura)
+  SHEETS: {
+    STATUS_PIMPINAN: 'STATUS_PIMPINAN',
+    DATA_TAMU: 'DATA_TAMU',
+    USERS_INTERNAL: 'USERS_INTERNAL'
+  },
+  MIN_FACE_SCORE: 0.80,
+  TOKEN_TTL_HOURS: 12
+};
+
+var HEADERS = {
+  STATUS_PIMPINAN: [
+    'id_pejabat',
+    'nama_pejabat',
+    'jabatan',
+    'status_kehadiran',
+    'keterangan_publik',
+    'terakhir_diperbarui',
+    'diperbarui_oleh'
+  ],
+  DATA_TAMU: [
+    'kode_tiket',
+    'waktu_masuk',
+    'waktu_keluar',
+    'nama_tamu',
+    'nik_atau_identitas',
+    'asal_instansi',
+    'no_whatsapp',
+    'tujuan_pejabat',
+    'kategori_keperluan',
+    'maksud_tujuan',
+    'jumlah_rombongan',
+    'url_foto_swafoto',
+    'drive_file_id',
+    'skor_deteksi_wajah',
+    'status_kunjungan',
+    'catatan_pimpinan',
+    'rating_layanan'
+  ],
+  USERS_INTERNAL: [
+    'user_id',
+    'nama_petugas',
+    'role',
+    'pin_akses',
+    'status_aktif'
+  ]
+};
+
+var VALID_LEADER_STATUS = [
+  'ADA_DI_KANTOR',
+  'SEDANG_RAPAT',
+  'DINAS_LUAR',
+  'TIDAK_DI_TEMPAT'
+];
+
+var VALID_CATEGORIES = [
+  'AUDIENSI_PIMPINAN',
+  'KOORDINASI_DINAS',
+  'LAYANAN_ADMINISTRASI',
+  'LAINNYA'
+];
+
+var VALID_VISIT_STATUS = [
+  'MENUNGGU_KONFIRMASI',
+  'DISETUJUI_MASUK',
+  'DIALIHKAN',
+  'DITOLAK_JADWAL_ULANG',
+  'SELESAI'
+];
+
+var VALID_ROLES = [
+  'PIMPINAN',
+  'SEKRETARIS',
+  'RESEPSIONIS',
+  'SUPER_ADMIN'
+];
+
+/**
+ * ============================================================================
+ * FUNGSI SETUP AWAL & INISIALISASI DATABASE
+ * Jalankan `setupAwal()` sekali secara manual dari editor Google Apps Script.
+ * ============================================================================
+ */
+function setupAwal() {
+  var dbReport = initDatabase();
+  var driveReport = testDriveAccess_();
+
+  var summary = {
+    status: 'success',
+    message: 'Inisialisasi SIGAP TAMU selesai dijalankan.',
+    database: dbReport,
+    drive: driveReport
+  };
+
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
+
+/**
+ * Memastikan seluruh sheet sesuai 04-DATABASE-SPEC.md tersedia dan terisi data awal jika kosong.
+ */
+function initDatabase() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error('Spreadsheet aktif tidak ditemukan. Pastikan Apps Script terikat (container-bound) ke Google Sheets.');
+  }
+
+  var created = [];
+  var nowIso = new Date().toISOString();
+
+  // 1. Sheet STATUS_PIMPINAN
+  var sheetPimpinan = ensureSheet_(ss, CONFIG.SHEETS.STATUS_PIMPINAN, HEADERS.STATUS_PIMPINAN, created);
+  if (sheetPimpinan.getLastRow() < 2) {
+    sheetPimpinan.getRange(2, 1, 4, HEADERS.STATUS_PIMPINAN.length).setValues([
+      [
+        'PIM-01',
+        'Pimpinan Instansi',
+        'Kepala Kantor / Pimpinan Instansi',
+        'ADA_DI_KANTOR',
+        'Pimpinan saat ini berada di kantor dan dapat menerima tamu.',
+        nowIso,
+        'Sistem'
+      ],
+      [
+        'SEK-01',
+        'Sekretaris Instansi',
+        'Sekretariat & Protokol Pimpinan',
+        'ADA_DI_KANTOR',
+        'Tersedia untuk koordinasi dan penyampaian berkas pimpinan.',
+        nowIso,
+        'Sistem'
+      ],
+      [
+        'BID-01',
+        'Kepala Bagian Umum',
+        'Bagian Umum & Tata Usaha',
+        'ADA_DI_KANTOR',
+        'Menerima kunjungan administrasi dan urusan kepegawaian.',
+        nowIso,
+        'Sistem'
+      ],
+      [
+        'BID-02',
+        'Kepala Bidang Pelayanan',
+        'Bidang Pelayanan & Informasi Publik',
+        'ADA_DI_KANTOR',
+        'Tersedia untuk konsultasi dan layanan masyarakat.',
+        nowIso,
+        'Sistem'
+      ]
+    ]);
+  }
+
+  // 2. Sheet DATA_TAMU
+  ensureSheet_(ss, CONFIG.SHEETS.DATA_TAMU, HEADERS.DATA_TAMU, created);
+
+  // 3. Sheet USERS_INTERNAL
+  // PIN bawaan untuk pengujian (disimpan sebagai SHA-256 hash — segera ganti melalui panel atau sheet):
+  // - USR-01 (PIMPINAN)    : 112233
+  // - USR-02 (SEKRETARIS)  : 223344
+  // - USR-03 (RESEPSIONIS) : 334455
+  // - USR-04 (SUPER_ADMIN) : 998877
+  var sheetUsers = ensureSheet_(ss, CONFIG.SHEETS.USERS_INTERNAL, HEADERS.USERS_INTERNAL, created);
+  if (sheetUsers.getLastRow() < 2) {
+    sheetUsers.getRange(2, 1, 4, HEADERS.USERS_INTERNAL.length).setValues([
+      ['USR-01', 'Pimpinan Instansi', 'PIMPINAN', sha256Hex_('112233'), true],
+      ['USR-02', 'Sekretaris Pimpinan', 'SEKRETARIS', sha256Hex_('223344'), true],
+      ['USR-03', 'Petugas Meja Depan', 'RESEPSIONIS', sha256Hex_('334455'), true],
+      ['USR-04', 'Administrator Sistem', 'SUPER_ADMIN', sha256Hex_('998877'), true]
+    ]);
+  }
+
+  // Pastikan secret untuk token sesi tersedia
+  getOrCreateSessionSecret_();
+
+  return {
+    spreadsheetId: ss.getId(),
+    spreadsheetName: ss.getName(),
+    createdSheets: created
+  };
+}
+
+function ensureSheet_(ss, name, headers, createdList) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    createdList.push(name);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setFontWeight('bold')
+      .setBackground('#7F1D1D')
+      .setFontColor('#FFFFFF');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function testDriveAccess_() {
+  var rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
+  var monthlyFolder = getOrCreateMonthlyPhotoFolder_(new Date());
+  var testFileName = '_SIGAP_TAMU_WRITE_CHECK_' + new Date().getTime() + '.txt';
+  var testFile = monthlyFolder.createFile(testFileName, 'Verifikasi akses tulis SIGAP TAMU berhasil.');
+  var testFileId = testFile.getId();
+  testFile.setTrashed(true);
+
+  return {
+    rootFolderId: rootFolder.getId(),
+    rootFolderName: rootFolder.getName(),
+    monthlyFolderId: monthlyFolder.getId(),
+    monthlyFolderName: monthlyFolder.getName(),
+    writeTestPassed: true,
+    verifiedTempFileId: testFileId
+  };
+}
+
+/**
+ * ============================================================================
+ * HTTP ENTRY POINTS (doGet & doPost)
+ * ============================================================================
+ */
+function doGet(e) {
+  try {
+    initDatabase();
+    var params = (e && e.parameter) ? e.parameter : {};
+    var action = String(params.action || 'ping').trim();
+
+    switch (action) {
+      case 'ping':
+        return jsonSuccess_('Layanan SIGAP TAMU aktif dan siap menerima permintaan.', {
+          service: 'SIGAP TAMU GAS API',
+          timestamp: new Date().toISOString()
+        });
+
+      case 'getPublicStatus':
+        return jsonSuccess_('Status kehadiran pimpinan berhasil dimuat.', handleGetPublicStatus_());
+
+      case 'getTicketStatus':
+        return jsonSuccess_(
+          'Data tiket kunjungan berhasil ditemukan.',
+          handleGetTicketStatus_({ kode_tiket: params.kode_tiket || '' })
+        );
+
+      default:
+        return jsonError_('Aksi GET "' + action + '" tidak dikenali.');
+    }
+  } catch (err) {
+    return jsonError_(formatErrorMessage_(err));
+  }
+}
+
+function doPost(e) {
+  try {
+    initDatabase();
+
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonError_('Data permintaan tidak ditemukan.');
+    }
+
+    var body;
+    try {
+      body = JSON.parse(e.postData.contents);
+    } catch (parseErr) {
+      return jsonError_('Format data JSON tidak valid.');
+    }
+
+    var action = String(body.action || '').trim();
+    var payload = body.payload || {};
+
+    switch (action) {
+      case 'getPublicStatus':
+        return jsonSuccess_('Status kehadiran pimpinan berhasil dimuat.', handleGetPublicStatus_());
+
+      case 'submitGuestCheckIn':
+        return jsonSuccess_(
+          'Data kunjungan Anda telah tercatat. Silakan tunjukkan kode tiket ini kepada petugas meja depan.',
+          handleSubmitGuestCheckIn_(payload)
+        );
+
+      case 'getTicketStatus':
+        return jsonSuccess_(
+          'Status tiket kunjungan berhasil dimuat.',
+          handleGetTicketStatus_(payload)
+        );
+
+      case 'checkoutGuest':
+        return jsonSuccess_(
+          'Terima kasih atas kunjungan Anda. Proses selesai kunjungan telah tercatat.',
+          handleCheckoutGuest_(payload)
+        );
+
+      case 'loginInternal':
+        return jsonSuccess_(
+          'Berhasil masuk ke Panel Internal SIGAP TAMU.',
+          handleLoginInternal_(payload)
+        );
+
+      case 'getDashboardData':
+        var userDash = requireAuth_(payload.token, VALID_ROLES);
+        return jsonSuccess_(
+          'Data dasbor internal berhasil dimuat.',
+          handleGetDashboardData_(payload, userDash)
+        );
+
+      case 'updateLeaderStatus':
+        var userLeader = requireAuth_(payload.token, VALID_ROLES);
+        return jsonSuccess_(
+          'Status kehadiran pimpinan berhasil diperbarui.',
+          handleUpdateLeaderStatus_(payload, userLeader)
+        );
+
+      case 'updateGuestDisposition':
+        var userDisp = requireAuth_(payload.token, VALID_ROLES);
+        return jsonSuccess_(
+          'Status dan disposisi kunjungan tamu berhasil diperbarui.',
+          handleUpdateGuestDisposition_(payload, userDisp)
+        );
+
+      case 'manageOfficial':
+        var userOff = requireAuth_(payload.token, ['SUPER_ADMIN', 'SEKRETARIS', 'PIMPINAN']);
+        return jsonSuccess_(
+          'Data pejabat tujuan berhasil disimpan.',
+          handleManageOfficial_(payload, userOff)
+        );
+
+      case 'getUsersInternal':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Daftar akun internal berhasil dimuat.',
+          handleGetUsersInternal_()
+        );
+
+      case 'manageInternalUser':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Data petugas internal berhasil diperbarui.',
+          handleManageInternalUser_(payload)
+        );
+
+      default:
+        return jsonError_('Aksi "' + action + '" tidak dikenali oleh server.');
+    }
+  } catch (err) {
+    return jsonError_(formatErrorMessage_(err));
+  }
+}
+
+/**
+ * ============================================================================
+ * HANDLERS PUBLIK (TAMU / KIOSK)
+ * ============================================================================
+ */
+function handleGetPublicStatus_() {
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var pimpinanUtama = null;
+
+  for (var i = 0; i < officials.length; i++) {
+    if (String(officials[i].id_pejabat).toUpperCase() === 'PIM-01') {
+      pimpinanUtama = officials[i];
+      break;
+    }
+  }
+  if (!pimpinanUtama && officials.length > 0) {
+    pimpinanUtama = officials[0];
+  }
+
+  // Hitung ringkasan lobi hari ini (tanpa membuka data pribadi tamu)
+  var todayKey = formatDatePart_(new Date(), 'yyyy-MM-dd');
+  var guests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var todayTotal = 0;
+  var todayWaiting = 0;
+  var todayInProgress = 0;
+
+  for (var j = 0; j < guests.length; j++) {
+    var g = guests[j];
+    var masukDate = g.waktu_masuk ? formatDatePart_(new Date(g.waktu_masuk), 'yyyy-MM-dd') : '';
+    if (masukDate === todayKey) {
+      todayTotal++;
+      if (g.status_kunjungan === 'MENUNGGU_KONFIRMASI') todayWaiting++;
+      if (g.status_kunjungan === 'DISETUJUI_MASUK') todayInProgress++;
+    }
+  }
+
+  return {
+    pimpinan: pimpinanUtama,
+    daftar_pejabat: officials,
+    ringkasan_hari_ini: {
+      tanggal: todayKey,
+      total_tamu: todayTotal,
+      menunggu_konfirmasi: todayWaiting,
+      sedang_bertamu: todayInProgress
+    },
+    waktu_server: new Date().toISOString()
+  };
+}
+
+function handleSubmitGuestCheckIn_(payload) {
+  var namaTamu = cleanText_(payload.nama_tamu, 120);
+  var nikIdentitas = cleanText_(payload.nik_atau_identitas, 40);
+  var asalInstansi = cleanText_(payload.asal_instansi, 160);
+  var noWhatsapp = normalizeWhatsApp_(payload.no_whatsapp);
+  var tujuanPejabat = cleanText_(payload.tujuan_pejabat, 120) || 'Pimpinan Instansi';
+  var kategoriKeperluan = String(payload.kategori_keperluan || 'AUDIENSI_PIMPINAN').trim().toUpperCase();
+  var maksudTujuan = cleanText_(payload.maksud_tujuan, 600);
+  var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
+  var fotoBase64 = String(payload.foto_base64 || '').trim();
+  var skorDeteksi = parseFloat(payload.skor_deteksi_wajah);
+
+  if (!namaTamu || namaTamu.length < 2) {
+    throw new Error('Mohon lengkapi nama lengkap Anda.');
+  }
+  if (!asalInstansi || asalInstansi.length < 2) {
+    throw new Error('Mohon cantumkan asal instansi, perusahaan, atau alamat Anda.');
+  }
+  if (!noWhatsapp || noWhatsapp.length < 10) {
+    throw new Error('Nomor WhatsApp tidak valid. Mohon masukkan nomor yang aktif.');
+  }
+  if (!maksudTujuan || maksudTujuan.length < 5) {
+    throw new Error('Mohon uraikan maksud dan tujuan kedatangan Anda secara singkat.');
+  }
+  if (VALID_CATEGORIES.indexOf(kategoriKeperluan) === -1) {
+    kategoriKeperluan = 'LAINNYA';
+  }
+  if (isNaN(jumlahRombongan) || jumlahRombongan < 1) {
+    jumlahRombongan = 1;
+  }
+  if (jumlahRombongan > 50) {
+    jumlahRombongan = 50;
+  }
+
+  // Validasi aturan bisnis swafoto & deteksi wajah (06-BUSINESS-RULES.md)
+  if (!fotoBase64) {
+    throw new Error('Swafoto verifikasi wajib diambil terlebih dahulu sebelum mengirim formulir.');
+  }
+  if (isNaN(skorDeteksi) || skorDeteksi < CONFIG.MIN_FACE_SCORE) {
+    throw new Error('Verifikasi deteksi wajah belum memenuhi syarat (minimal 80%). Mohon ulangi pengambilan foto.');
+  }
+
+  var lock = LockService.getScriptLock();
+  var acquired = lock.tryLock(25000);
+  if (!acquired) {
+    throw new Error('Sistem sedang sibuk melayani pendaftaran lain. Mohon coba beberapa saat lagi.');
+  }
+
+  try {
+    var now = new Date();
+    var nowIso = now.toISOString();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(CONFIG.SHEETS.DATA_TAMU);
+
+    // 1. Generate kode tiket unik T-YYMMDD-XXXX secara atomik
+    var kodeTiket = generateNextTicketCode_(sheet, now);
+
+    // 2. Simpan foto swafoto ke Google Drive (SIGAP_TAMU_FOTO_YYYY-MM)
+    var driveResult = saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, now);
+
+    // 3. Tulis baris baru ke DATA_TAMU
+    var skorFormatted = Number(skorDeteksi.toFixed(4));
+    var newRow = [
+      kodeTiket,               // A: kode_tiket
+      nowIso,                  // B: waktu_masuk
+      '',                      // C: waktu_keluar
+      namaTamu,                // D: nama_tamu
+      nikIdentitas,            // E: nik_atau_identitas
+      asalInstansi,            // F: asal_instansi
+      noWhatsapp,              // G: no_whatsapp
+      tujuanPejabat,           // H: tujuan_pejabat
+      kategoriKeperluan,       // I: kategori_keperluan
+      maksudTujuan,            // J: maksud_tujuan
+      jumlahRombongan,         // K: jumlah_rombongan
+      driveResult.url,         // L: url_foto_swafoto
+      driveResult.fileId,      // M: drive_file_id
+      skorFormatted,           // N: skor_deteksi_wajah
+      'MENUNGGU_KONFIRMASI',   // O: status_kunjungan
+      '',                      // P: catatan_pimpinan
+      ''                       // Q: rating_layanan
+    ];
+
+    sheet.appendRow(newRow);
+    SpreadsheetApp.flush();
+
+    return sanitizePublicTicket_({
+      kode_tiket: kodeTiket,
+      waktu_masuk: nowIso,
+      waktu_keluar: '',
+      nama_tamu: namaTamu,
+      nik_atau_identitas: nikIdentitas,
+      asal_instansi: asalInstansi,
+      no_whatsapp: noWhatsapp,
+      tujuan_pejabat: tujuanPejabat,
+      kategori_keperluan: kategoriKeperluan,
+      maksud_tujuan: maksudTujuan,
+      jumlah_rombongan: jumlahRombongan,
+      url_foto_swafoto: driveResult.url,
+      drive_file_id: driveResult.fileId,
+      skor_deteksi_wajah: skorFormatted,
+      status_kunjungan: 'MENUNGGU_KONFIRMASI',
+      catatan_pimpinan: '',
+      rating_layanan: ''
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleGetTicketStatus_(payload) {
+  var kodeTiket = String(payload.kode_tiket || '').trim().toUpperCase();
+  if (!kodeTiket) {
+    throw new Error('Mohon masukkan kode tiket kunjungan Anda.');
+  }
+
+  var found = findGuestRowByTicket_(kodeTiket);
+  if (!found) {
+    throw new Error('Kode tiket "' + kodeTiket + '" tidak ditemukan. Mohon periksa kembali penulisan kode tiket Anda.');
+  }
+
+  return sanitizePublicTicket_(found.record);
+}
+
+function handleCheckoutGuest_(payload) {
+  var kodeTiket = String(payload.kode_tiket || '').trim().toUpperCase();
+  var rating = payload.rating_layanan !== undefined && payload.rating_layanan !== '' && payload.rating_layanan !== null
+    ? parseInt(payload.rating_layanan, 10)
+    : null;
+
+  if (!kodeTiket) {
+    throw new Error('Kode tiket wajib diisi untuk menyelesaikan kunjungan.');
+  }
+  if (rating !== null && (isNaN(rating) || rating < 1 || rating > 5)) {
+    throw new Error('Penilaian layanan harus berupa angka 1 hingga 5 bintang.');
+  }
+
+  var lock = LockService.getScriptLock();
+  var acquired = lock.tryLock(20000);
+  if (!acquired) {
+    throw new Error('Sistem sedang sibuk. Mohon coba kembali sesaat lagi.');
+  }
+
+  try {
+    var found = findGuestRowByTicket_(kodeTiket);
+    if (!found) {
+      throw new Error('Kode tiket "' + kodeTiket + '" tidak ditemukan.');
+    }
+
+    var sheet = found.sheet;
+    var rowNum = found.rowNumber;
+    var nowIso = new Date().toISOString();
+
+    if (!found.record.waktu_keluar) {
+      sheet.getRange(rowNum, 3).setValue(nowIso); // C: waktu_keluar
+      found.record.waktu_keluar = nowIso;
+    }
+
+    sheet.getRange(rowNum, 15).setValue('SELESAI'); // O: status_kunjungan
+    found.record.status_kunjungan = 'SELESAI';
+
+    if (rating !== null) {
+      sheet.getRange(rowNum, 17).setValue(rating); // Q: rating_layanan
+      found.record.rating_layanan = rating;
+    }
+
+    SpreadsheetApp.flush();
+    return sanitizePublicTicket_(found.record);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * ============================================================================
+ * HANDLERS INTERNAL (PIMPINAN, SEKRETARIS, RESEPSIONIS, SUPER ADMIN)
+ * ============================================================================
+ */
+function handleLoginInternal_(payload) {
+  var pin = String(payload.pin || '').trim();
+  if (!pin || pin.length < 4) {
+    throw new Error('Mohon masukkan PIN akses internal Anda.');
+  }
+
+  var hashedInput = sha256Hex_(pin);
+  var users = readSheetObjects_(CONFIG.SHEETS.USERS_INTERNAL);
+  var matched = null;
+
+  for (var i = 0; i < users.length; i++) {
+    var u = users[i];
+    var isActive = u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE';
+    if (!isActive) continue;
+
+    var storedPin = String(u.pin_akses || '').trim();
+    // Mendukung penyimpanan hash SHA-256 maupun PIN langsung (jika admin mengisi manual di Sheets)
+    if (storedPin === hashedInput || storedPin === pin) {
+      matched = u;
+      break;
+    }
+  }
+
+  if (!matched) {
+    throw new Error('PIN akses tidak sesuai atau akun belum diaktifkan.');
+  }
+
+  var sessionUser = {
+    user_id: String(matched.user_id),
+    nama_petugas: String(matched.nama_petugas),
+    role: String(matched.role).toUpperCase()
+  };
+
+  var token = createSessionToken_(sessionUser);
+
+  return {
+    user: sessionUser,
+    token: token,
+    expires_in_hours: CONFIG.TOKEN_TTL_HOURS
+  };
+}
+
+function handleGetDashboardData_(payload, currentUser) {
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+
+  // Urutkan terbaru di paling atas
+  allGuests.sort(function (a, b) {
+    return String(b.waktu_masuk || '').localeCompare(String(a.waktu_masuk || ''));
+  });
+
+  var todayKey = formatDatePart_(new Date(), 'yyyy-MM-dd');
+  var currentMonthKey = formatDatePart_(new Date(), 'yyyy-MM');
+
+  var totalHariIni = 0;
+  var totalBulanIni = 0;
+  var menunggu = 0;
+  var disetujui = 0;
+  var dialihkan = 0;
+  var selesai = 0;
+  var ratingSum = 0;
+  var ratingCount = 0;
+  var durationSumMinutes = 0;
+  var durationCount = 0;
+
+  var byCategory = {
+    AUDIENSI_PIMPINAN: 0,
+    KOORDINASI_DINAS: 0,
+    LAYANAN_ADMINISTRASI: 0,
+    LAINNYA: 0
+  };
+
+  var dailyCountsMap = {};
+
+  for (var i = 0; i < allGuests.length; i++) {
+    var g = allGuests[i];
+    var dObj = g.waktu_masuk ? new Date(g.waktu_masuk) : null;
+    var dateKey = dObj && !isNaN(dObj.getTime()) ? formatDatePart_(dObj, 'yyyy-MM-dd') : '';
+    var monthKey = dObj && !isNaN(dObj.getTime()) ? formatDatePart_(dObj, 'yyyy-MM') : '';
+
+    if (dateKey === todayKey) {
+      totalHariIni++;
+      if (g.status_kunjungan === 'MENUNGGU_KONFIRMASI') menunggu++;
+      else if (g.status_kunjungan === 'DISETUJUI_MASUK') disetujui++;
+      else if (g.status_kunjungan === 'DIALIHKAN') dialihkan++;
+      else if (g.status_kunjungan === 'SELESAI') selesai++;
+    }
+
+    if (monthKey === currentMonthKey) {
+      totalBulanIni++;
+    }
+
+    if (dateKey) {
+      dailyCountsMap[dateKey] = (dailyCountsMap[dateKey] || 0) + 1;
+    }
+
+    var cat = String(g.kategori_keperluan || 'LAINNYA');
+    if (byCategory[cat] !== undefined) {
+      byCategory[cat]++;
+    } else {
+      byCategory.LAINNYA++;
+    }
+
+    var r = parseInt(g.rating_layanan, 10);
+    if (!isNaN(r) && r >= 1 && r <= 5) {
+      ratingSum += r;
+      ratingCount++;
+    }
+
+    if (g.waktu_masuk && g.waktu_keluar) {
+      var tIn = new Date(g.waktu_masuk).getTime();
+      var tOut = new Date(g.waktu_keluar).getTime();
+      if (!isNaN(tIn) && !isNaN(tOut) && tOut > tIn) {
+        durationSumMinutes += (tOut - tIn) / 60000;
+        durationCount++;
+      }
+    }
+  }
+
+  // Ambil tren 7 hari terakhir
+  var trenHarian = [];
+  for (var offset = 6; offset >= 0; offset--) {
+    var dt = new Date();
+    dt.setDate(dt.getDate() - offset);
+    var dk = formatDatePart_(dt, 'yyyy-MM-dd');
+    trenHarian.push({
+      tanggal: dk,
+      label: formatDatePart_(dt, 'dd/MM'),
+      jumlah: dailyCountsMap[dk] || 0
+    });
+  }
+
+  var pimpinanUtama = null;
+  for (var p = 0; p < officials.length; p++) {
+    if (String(officials[p].id_pejabat).toUpperCase() === 'PIM-01') {
+      pimpinanUtama = officials[p];
+      break;
+    }
+  }
+  if (!pimpinanUtama && officials.length > 0) {
+    pimpinanUtama = officials[0];
+  }
+
+  return {
+    user: currentUser,
+    pimpinan: pimpinanUtama,
+    daftar_pejabat: officials,
+    daftar_tamu: allGuests.slice(0, 300),
+    statistik: {
+      total_semua: allGuests.length,
+      total_hari_ini: totalHariIni,
+      total_bulan_ini: totalBulanIni,
+      menunggu_hari_ini: menunggu,
+      sedang_bertamu_hari_ini: disetujui,
+      dialihkan_hari_ini: dialihkan,
+      selesai_hari_ini: selesai,
+      rata_rata_rating: ratingCount > 0 ? Number((ratingSum / ratingCount).toFixed(2)) : 0,
+      jumlah_penilaian: ratingCount,
+      rata_rata_durasi_menit: durationCount > 0 ? Math.round(durationSumMinutes / durationCount) : 0,
+      per_kategori: byCategory,
+      tren_7_hari: trenHarian
+    },
+    waktu_server: new Date().toISOString()
+  };
+}
+
+function handleUpdateLeaderStatus_(payload, currentUser) {
+  var idPejabat = String(payload.id_pejabat || 'PIM-01').trim().toUpperCase();
+  var statusKehadiran = String(payload.status_kehadiran || '').trim().toUpperCase();
+  var keteranganPublik = cleanText_(payload.keterangan_publik, 300);
+
+  if (VALID_LEADER_STATUS.indexOf(statusKehadiran) === -1) {
+    throw new Error('Pilihan status kehadiran pimpinan tidak valid.');
+  }
+
+  if (!keteranganPublik) {
+    keteranganPublik = getDefaultLeaderNote_(statusKehadiran);
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var data = sheet.getDataRange().getValues();
+  var nowIso = new Date().toISOString();
+  var updatedBy = currentUser.nama_petugas + ' (' + currentUser.role + ')';
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][0]).trim().toUpperCase() === idPejabat) {
+      var rowNum = r + 1;
+      sheet.getRange(rowNum, 4, 1, 4).setValues([[
+        statusKehadiran,
+        keteranganPublik,
+        nowIso,
+        updatedBy
+      ]]);
+      SpreadsheetApp.flush();
+
+      return {
+        id_pejabat: data[r][0],
+        nama_pejabat: data[r][1],
+        jabatan: data[r][2],
+        status_kehadiran: statusKehadiran,
+        keterangan_publik: keteranganPublik,
+        terakhir_diperbarui: nowIso,
+        diperbarui_oleh: updatedBy
+      };
+    }
+  }
+
+  throw new Error('Data pejabat dengan kode "' + idPejabat + '" tidak ditemukan.');
+}
+
+function handleUpdateGuestDisposition_(payload, currentUser) {
+  var kodeTiket = String(payload.kode_tiket || '').trim().toUpperCase();
+  var statusKunjungan = String(payload.status_kunjungan || '').trim().toUpperCase();
+  var catatanPimpinan = cleanText_(payload.catatan_pimpinan, 400);
+  var tujuanBaru = cleanText_(payload.tujuan_pejabat, 120);
+
+  if (!kodeTiket) {
+    throw new Error('Kode tiket wajib ditentukan.');
+  }
+  if (VALID_VISIT_STATUS.indexOf(statusKunjungan) === -1) {
+    throw new Error('Status kunjungan tidak valid.');
+  }
+
+  var lock = LockService.getScriptLock();
+  var acquired = lock.tryLock(20000);
+  if (!acquired) {
+    throw new Error('Sistem sedang sibuk. Mohon ulangi beberapa saat lagi.');
+  }
+
+  try {
+    var found = findGuestRowByTicket_(kodeTiket);
+    if (!found) {
+      throw new Error('Tiket "' + kodeTiket + '" tidak ditemukan.');
+    }
+
+    var sheet = found.sheet;
+    var rowNum = found.rowNumber;
+
+    if (tujuanBaru) {
+      sheet.getRange(rowNum, 8).setValue(tujuanBaru); // H: tujuan_pejabat
+      found.record.tujuan_pejabat = tujuanBaru;
+    }
+
+    sheet.getRange(rowNum, 15).setValue(statusKunjungan); // O: status_kunjungan
+    found.record.status_kunjungan = statusKunjungan;
+
+    var noteWithActor = catatanPimpinan;
+    if (catatanPimpinan) {
+      sheet.getRange(rowNum, 16).setValue(noteWithActor); // P: catatan_pimpinan
+      found.record.catatan_pimpinan = noteWithActor;
+    } else if (payload.catatan_pimpinan !== undefined) {
+      sheet.getRange(rowNum, 16).setValue('');
+      found.record.catatan_pimpinan = '';
+    }
+
+    if (statusKunjungan === 'SELESAI' && !found.record.waktu_keluar) {
+      var nowIso = new Date().toISOString();
+      sheet.getRange(rowNum, 3).setValue(nowIso); // C: waktu_keluar
+      found.record.waktu_keluar = nowIso;
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      tiket: found.record,
+      diperbarui_oleh: currentUser.nama_petugas
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleManageOfficial_(payload, currentUser) {
+  var mode = String(payload.mode || 'upsert').toLowerCase();
+  var idPejabat = cleanText_(payload.id_pejabat, 24).toUpperCase();
+  var namaPejabat = cleanText_(payload.nama_pejabat, 120);
+  var jabatan = cleanText_(payload.jabatan, 120);
+  var statusKehadiran = String(payload.status_kehadiran || 'ADA_DI_KANTOR').toUpperCase();
+  var keteranganPublik = cleanText_(payload.keterangan_publik, 300);
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var data = sheet.getDataRange().getValues();
+  var nowIso = new Date().toISOString();
+  var updatedBy = currentUser.nama_petugas + ' (' + currentUser.role + ')';
+
+  if (mode === 'delete') {
+    if (!idPejabat || idPejabat === 'PIM-01') {
+      throw new Error('Data Pimpinan Utama (PIM-01) tidak dapat dihapus.');
+    }
+    for (var d = 1; d < data.length; d++) {
+      if (String(data[d][0]).trim().toUpperCase() === idPejabat) {
+        sheet.deleteRow(d + 1);
+        SpreadsheetApp.flush();
+        return { deleted: idPejabat };
+      }
+    }
+    throw new Error('Pejabat tidak ditemukan.');
+  }
+
+  if (!namaPejabat || !jabatan) {
+    throw new Error('Nama pejabat dan jabatan wajib diisi.');
+  }
+  if (VALID_LEADER_STATUS.indexOf(statusKehadiran) === -1) {
+    statusKehadiran = 'ADA_DI_KANTOR';
+  }
+  if (!keteranganPublik) {
+    keteranganPublik = getDefaultLeaderNote_(statusKehadiran);
+  }
+
+  if (idPejabat) {
+    for (var r = 1; r < data.length; r++) {
+      if (String(data[r][0]).trim().toUpperCase() === idPejabat) {
+        sheet.getRange(r + 1, 1, 1, 7).setValues([[
+          idPejabat,
+          namaPejabat,
+          jabatan,
+          statusKehadiran,
+          keteranganPublik,
+          nowIso,
+          updatedBy
+        ]]);
+        SpreadsheetApp.flush();
+        return {
+          id_pejabat: idPejabat,
+          nama_pejabat: namaPejabat,
+          jabatan: jabatan,
+          status_kehadiran: statusKehadiran,
+          keterangan_publik: keteranganPublik,
+          terakhir_diperbarui: nowIso,
+          diperbarui_oleh: updatedBy
+        };
+      }
+    }
+  }
+
+  var newId = idPejabat || ('BID-' + String(data.length).padStart(2, '0'));
+  sheet.appendRow([
+    newId,
+    namaPejabat,
+    jabatan,
+    statusKehadiran,
+    keteranganPublik,
+    nowIso,
+    updatedBy
+  ]);
+  SpreadsheetApp.flush();
+
+  return {
+    id_pejabat: newId,
+    nama_pejabat: namaPejabat,
+    jabatan: jabatan,
+    status_kehadiran: statusKehadiran,
+    keterangan_publik: keteranganPublik,
+    terakhir_diperbarui: nowIso,
+    diperbarui_oleh: updatedBy
+  };
+}
+
+function handleGetUsersInternal_() {
+  var users = readSheetObjects_(CONFIG.SHEETS.USERS_INTERNAL);
+  return users.map(function (u) {
+    return {
+      user_id: u.user_id,
+      nama_petugas: u.nama_petugas,
+      role: u.role,
+      status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE'
+    };
+  });
+}
+
+function handleManageInternalUser_(payload) {
+  var userId = cleanText_(payload.user_id, 24).toUpperCase();
+  var namaPetugas = cleanText_(payload.nama_petugas, 100);
+  var role = String(payload.role || 'RESEPSIONIS').trim().toUpperCase();
+  var pinBaru = String(payload.pin_akses || '').trim();
+  var statusAktif = payload.status_aktif !== false && String(payload.status_aktif).toUpperCase() !== 'FALSE';
+
+  if (VALID_ROLES.indexOf(role) === -1) {
+    throw new Error('Peran petugas tidak valid.');
+  }
+  if (!namaPetugas) {
+    throw new Error('Nama petugas wajib diisi.');
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.SHEETS.USERS_INTERNAL);
+  var data = sheet.getDataRange().getValues();
+
+  if (userId) {
+    for (var r = 1; r < data.length; r++) {
+      if (String(data[r][0]).trim().toUpperCase() === userId) {
+        var existingPin = data[r][3];
+        var nextPin = pinBaru ? sha256Hex_(pinBaru) : existingPin;
+        sheet.getRange(r + 1, 1, 1, 5).setValues([[
+          userId,
+          namaPetugas,
+          role,
+          nextPin,
+          statusAktif
+        ]]);
+        SpreadsheetApp.flush();
+        return {
+          user_id: userId,
+          nama_petugas: namaPetugas,
+          role: role,
+          status_aktif: statusAktif
+        };
+      }
+    }
+  }
+
+  if (!pinBaru || pinBaru.length < 6) {
+    throw new Error('PIN akses untuk akun baru minimal 6 digit.');
+  }
+
+  var nextId = 'USR-' + String(data.length).padStart(2, '0');
+  sheet.appendRow([
+    nextId,
+    namaPetugas,
+    role,
+    sha256Hex_(pinBaru),
+    statusAktif
+  ]);
+  SpreadsheetApp.flush();
+
+  return {
+    user_id: nextId,
+    nama_petugas: namaPetugas,
+    role: role,
+    status_aktif: statusAktif
+  };
+}
+
+/**
+ * ============================================================================
+ * PENYIMPANAN GOOGLE DRIVE & GENERATOR KODE TIKET
+ * ============================================================================
+ */
+function getOrCreateMonthlyPhotoFolder_(dateObj) {
+  var rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
+  var subFolderName = 'SIGAP_TAMU_FOTO_' + formatDatePart_(dateObj, 'yyyy-MM');
+  var existing = rootFolder.getFoldersByName(subFolderName);
+
+  if (existing.hasNext()) {
+    return existing.next();
+  }
+  return rootFolder.createFolder(subFolderName);
+}
+
+function saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, dateObj) {
+  var cleanedBase64 = fotoBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+  var bytes = Utilities.base64Decode(cleanedBase64);
+
+  var yyyymmdd = formatDatePart_(dateObj, 'yyyyMMdd');
+  var hhmmss = formatDatePart_(dateObj, 'HHmmss');
+  var namaDepan = String(namaTamu || 'TAMU')
+    .trim()
+    .split(/\s+/)[0]
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 20) || 'TAMU';
+
+  var fileName = 'TAMU_' + yyyymmdd + '_' + hhmmss + '_' + kodeTiket + '_' + namaDepan + '.jpg';
+  var blob = Utilities.newBlob(bytes, 'image/jpeg', fileName);
+
+  var targetFolder = getOrCreateMonthlyPhotoFolder_(dateObj);
+  var file = targetFolder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  var fileId = file.getId();
+  return {
+    fileId: fileId,
+    fileName: fileName,
+    url: 'https://drive.google.com/uc?export=view&id=' + fileId
+  };
+}
+
+function generateNextTicketCode_(sheet, dateObj) {
+  var yymmdd = formatDatePart_(dateObj, 'yyMMdd');
+  var prefix = 'T-' + yymmdd + '-';
+  var lastRow = sheet.getLastRow();
+  var maxSeq = 0;
+
+  if (lastRow >= 2) {
+    var codes = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (var i = 0; i < codes.length; i++) {
+      var code = String(codes[i][0] || '').trim().toUpperCase();
+      if (code.indexOf(prefix) === 0) {
+        var seqStr = code.substring(prefix.length);
+        var seqNum = parseInt(seqStr, 10);
+        if (!isNaN(seqNum) && seqNum > maxSeq) {
+          maxSeq = seqNum;
+        }
+      }
+    }
+  }
+
+  var nextSeq = String(maxSeq + 1).padStart(4, '0');
+  return prefix + nextSeq;
+}
+
+/**
+ * ============================================================================
+ * UTILITAS DATABASE, PRIVASI & KEAMANAN TOKEN
+ * ============================================================================
+ */
+function readSheetObjects_(sheetName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return [];
+  }
+
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0];
+  var results = [];
+
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var isEmptyRow = true;
+    var obj = {};
+
+    for (var c = 0; c < headers.length; c++) {
+      var key = String(headers[c]).trim();
+      var val = row[c];
+      if (val !== '' && val !== null && val !== undefined) {
+        isEmptyRow = false;
+      }
+      if (val instanceof Date) {
+        val = val.toISOString();
+      }
+      obj[key] = val;
+    }
+
+    if (!isEmptyRow) {
+      results.push(obj);
+    }
+  }
+
+  return results;
+}
+
+function findGuestRowByTicket_(kodeTiket) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.SHEETS.DATA_TAMU);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return null;
+  }
+
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0];
+
+  for (var r = 1; r < values.length; r++) {
+    if (String(values[r][0]).trim().toUpperCase() === kodeTiket) {
+      var record = {};
+      for (var c = 0; c < headers.length; c++) {
+        var val = values[r][c];
+        if (val instanceof Date) val = val.toISOString();
+        record[String(headers[c]).trim()] = val;
+      }
+      return {
+        sheet: sheet,
+        rowNumber: r + 1,
+        record: record
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Menyensor NIK dan nomor WhatsApp untuk tampilan layar publik sesuai 06-BUSINESS-RULES.md.
+ */
+function sanitizePublicTicket_(record) {
+  return {
+    kode_tiket: record.kode_tiket,
+    waktu_masuk: record.waktu_masuk,
+    waktu_keluar: record.waktu_keluar || '',
+    nama_tamu: record.nama_tamu,
+    nik_tersamarkan: maskSensitive_(record.nik_atau_identitas, 4, 3),
+    asal_instansi: record.asal_instansi,
+    whatsapp_tersamarkan: maskSensitive_(record.no_whatsapp, 4, 3),
+    tujuan_pejabat: record.tujuan_pejabat,
+    kategori_keperluan: record.kategori_keperluan,
+    maksud_tujuan: record.maksud_tujuan,
+    jumlah_rombongan: Number(record.jumlah_rombongan) || 1,
+    url_foto_swafoto: record.url_foto_swafoto,
+    drive_file_id: record.drive_file_id,
+    skor_deteksi_wajah: Number(record.skor_deteksi_wajah) || 0,
+    status_kunjungan: record.status_kunjungan,
+    catatan_pimpinan: record.catatan_pimpinan || '',
+    rating_layanan: record.rating_layanan ? Number(record.rating_layanan) : null
+  };
+}
+
+function maskSensitive_(value, keepStart, keepEnd) {
+  var str = String(value || '').trim();
+  if (!str) return '';
+  if (str.length <= keepStart + keepEnd) {
+    return str.slice(0, 2) + '***';
+  }
+  var maskedLen = Math.max(3, str.length - keepStart - keepEnd);
+  return str.slice(0, keepStart) + '*'.repeat(maskedLen) + str.slice(str.length - keepEnd);
+}
+
+function normalizeWhatsApp_(input) {
+  var digits = String(input || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.indexOf('0') === 0) {
+    return '62' + digits.substring(1);
+  }
+  if (digits.indexOf('8') === 0) {
+    return '62' + digits;
+  }
+  return digits;
+}
+
+function cleanText_(value, maxLength) {
+  var str = String(value || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (maxLength && str.length > maxLength) {
+    return str.slice(0, maxLength);
+  }
+  return str;
+}
+
+function getDefaultLeaderNote_(status) {
+  switch (status) {
+    case 'ADA_DI_KANTOR':
+      return 'Pimpinan saat ini berada di kantor dan dapat menerima tamu.';
+    case 'SEDANG_RAPAT':
+      return 'Pimpinan sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.';
+    case 'DINAS_LUAR':
+      return 'Pimpinan sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.';
+    case 'TIDAK_DI_TEMPAT':
+      return 'Pimpinan sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.';
+    default:
+      return '';
+  }
+}
+
+function formatDatePart_(dateObj, pattern) {
+  return Utilities.formatDate(dateObj, CONFIG.TIMEZONE, pattern);
+}
+
+function sha256Hex_(input) {
+  var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input), Utilities.Charset.UTF_8);
+  var hex = [];
+  for (var i = 0; i < raw.length; i++) {
+    var b = raw[i];
+    if (b < 0) b += 256;
+    var s = b.toString(16);
+    if (s.length === 1) s = '0' + s;
+    hex.push(s);
+  }
+  return hex.join('');
+}
+
+function getOrCreateSessionSecret_() {
+  var props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty('SIGAP_TAMU_SESSION_SECRET');
+  if (!secret) {
+    secret = Utilities.getUuid() + '-' + Utilities.getUuid();
+    props.setProperty('SIGAP_TAMU_SESSION_SECRET', secret);
+  }
+  return secret;
+}
+
+function createSessionToken_(userObj) {
+  var exp = new Date().getTime() + (CONFIG.TOKEN_TTL_HOURS * 60 * 60 * 1000);
+  var payloadObj = {
+    user_id: userObj.user_id,
+    nama_petugas: userObj.nama_petugas,
+    role: userObj.role,
+    exp: exp
+  };
+  var encoded = Utilities.base64EncodeWebSafe(JSON.stringify(payloadObj));
+  var sig = sha256Hex_(encoded + '.' + getOrCreateSessionSecret_());
+  return encoded + '.' + sig;
+}
+
+function requireAuth_(token, allowedRoles) {
+  var raw = String(token || '').trim();
+  if (!raw || raw.indexOf('.') === -1) {
+    throw new Error('Sesi internal tidak valid atau telah berakhir. Silakan masuk kembali.');
+  }
+
+  var parts = raw.split('.');
+  var encoded = parts[0];
+  var sig = parts[1];
+  var expectedSig = sha256Hex_(encoded + '.' + getOrCreateSessionSecret_());
+
+  if (sig !== expectedSig) {
+    throw new Error('Tanda tangan sesi tidak valid. Silakan masuk kembali.');
+  }
+
+  var decodedBytes = Utilities.base64DecodeWebSafe(encoded);
+  var session = JSON.parse(Utilities.newBlob(decodedBytes).getDataAsString());
+
+  if (!session.exp || new Date().getTime() > session.exp) {
+    throw new Error('Sesi kerja Anda telah berakhir. Silakan masuk kembali menggunakan PIN.');
+  }
+
+  if (allowedRoles && allowedRoles.indexOf(session.role) === -1) {
+    throw new Error('Akun Anda tidak memiliki kewenangan untuk tindakan ini.');
+  }
+
+  return {
+    user_id: session.user_id,
+    nama_petugas: session.nama_petugas,
+    role: session.role
+  };
+}
+
+function jsonSuccess_(message, data) {
+  return ContentService
+    .createTextOutput(JSON.stringify({
+      status: 'success',
+      message: message,
+      data: data
+    }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function jsonError_(message) {
+  return ContentService
+    .createTextOutput(JSON.stringify({
+      status: 'error',
+      message: message || 'Terjadi kendala pada layanan. Mohon coba beberapa saat lagi.',
+      data: null
+    }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function formatErrorMessage_(err) {
+  if (!err) return 'Terjadi kesalahan tidak terduga.';
+  if (typeof err === 'string') return err;
+  return err.message || String(err);
+}
