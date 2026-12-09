@@ -28,7 +28,7 @@ Isolasi data **WAJIB** ditegakkan di sisi server (`Code.gs`), bukan hanya disemb
    - Dapat mengubah status kehadiran jajaran Pimpinan dan membantu input tamu, namun tidak melihat tamu milik bidang/subbagian non-pimpinan atau tujuan `Lainnya`.
 3. **Front Office / Resepsionis (`RESEPSIONIS`):**
    - Melihat seluruh tamu & rencana kunjungan dari semua tujuan termasuk `Lainnya`.
-   - Berwenang mengarahkan / mengalihkan tujuan kunjungan tamu maupun rencana kunjungan ke pejabat tujuan yang sesuai (`DIALIHKAN` / `Arahkan Tujuan`); setelah diarahkan, data tersebut otomatis muncul di panel pejabat tujuan.
+   - Berwenang mengarahkan / mengalihkan tujuan kunjungan tamu maupun rencana kunjungan ke pejabat tujuan terdaftar atau memilih **`Lainnya (Sebutkan nama / tujuan secara manual)`** dengan kolom nama tujuan yang otomatis terisi mengikuti tujuan yang diisi tamu (`DIALIHKAN` / `Arahkan Tujuan`); setelah diarahkan ke pejabat terdaftar, data tersebut otomatis muncul di panel pejabat tujuan.
    - Dapat mengelola kehadiran semua pejabat dan pengaturan tampil di dashboard.
 4. **Super Admin (`SUPER_ADMIN`):**
    - Memiliki seluruh wewenang Front Office ditambah otoritas tunggal untuk mengelola master pejabat (`manageOfficial`) dan master akun internal (`getUsersInternal`, `manageInternalUser`).

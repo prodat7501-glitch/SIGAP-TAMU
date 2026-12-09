@@ -921,8 +921,8 @@ function handleSubmitPlannedVisit_(payload) {
     sheet.appendRow([
       kodeRencana,
       nowIso,
-      tanggalRencana,
-      jamRencana,
+      "'" + tanggalRencana,
+      "'" + jamRencana,
       jenisTamu,
       namaTamu,
       nikIdentitas,
@@ -2314,7 +2314,13 @@ function readSheetObjects_(sheetName) {
         isEmptyRow = false;
       }
       if (val instanceof Date) {
-        val = val.toISOString();
+        if (key === 'tanggal_rencana') {
+          val = formatDatePart_(val, 'yyyy-MM-dd');
+        } else if (key === 'jam_rencana') {
+          val = formatDatePart_(val, 'HH:mm');
+        } else {
+          val = val.toISOString();
+        }
       }
       obj[key] = val;
     }

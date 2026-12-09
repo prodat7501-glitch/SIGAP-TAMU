@@ -67,6 +67,71 @@ const PLAN_STATUS_META: Record<
   },
 };
 
+const CUSTOM_ROUTE_VALUE = 'LAINNYA';
+
+function formatPlanDate(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  if (ymdMatch) {
+    const [, y, m, d] = ymdMatch;
+    return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1] || m} ${y}`;
+  }
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Makassar',
+      }).format(dt);
+    } catch {
+      return dt.toLocaleDateString('id-ID');
+    }
+  }
+  return s;
+}
+
+function formatPlanTime(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const hmMatch = s.match(/^(\d{1,2}):(\d{2})/);
+  if (hmMatch) {
+    return `${hmMatch[1].padStart(2, '0')}:${hmMatch[2]}`;
+  }
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Makassar',
+      })
+        .format(dt)
+        .replace('.', ':');
+    } catch {
+      return s;
+    }
+  }
+  return s;
+}
+
 export function PlannedVisitsList({
   token,
   plans,
@@ -78,15 +143,26 @@ export function PlannedVisitsList({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [routingCode, setRoutingCode] = useState<string | null>(null);
   const [routeTarget, setRouteTarget] = useState<string>('');
+  const [customRouteTarget, setCustomRouteTarget] = useState<string>('');
   const [routeNote, setRouteNote] = useState<string>('');
 
   const openRouteForm = (plan: FullPlannedVisitRecord) => {
     setErrorMsg(null);
     setRoutingCode(plan.kode_rencana);
-    const first = officials[0];
-    setRouteTarget(
-      first ? `${first.nama_pejabat} (${first.jabatan})` : plan.tujuan_pejabat
+    const guestTarget = String(plan.tujuan_pejabat || '').trim();
+    const matchedOfficial = officials.find((o) =>
+      guestTarget.toLowerCase().includes(String(o.nama_pejabat || '').toLowerCase())
     );
+    if (matchedOfficial) {
+      setRouteTarget(`${matchedOfficial.nama_pejabat} (${matchedOfficial.jabatan})`);
+    } else if (guestTarget) {
+      setRouteTarget(CUSTOM_ROUTE_VALUE);
+    } else if (officials[0]) {
+      setRouteTarget(`${officials[0].nama_pejabat} (${officials[0].jabatan})`);
+    } else {
+      setRouteTarget(CUSTOM_ROUTE_VALUE);
+    }
+    setCustomRouteTarget(guestTarget);
     setRouteNote(plan.catatan_petugas || '');
   };
 
@@ -169,11 +245,11 @@ export function PlannedVisitsList({
               <div className="text-right text-xs text-[#292524] space-y-0.5">
                 <p className="inline-flex items-center gap-1 font-bold text-[#7F1D1D]">
                   <Calendar className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>{p.tanggal_rencana}</span>
+                  <span>{formatPlanDate(p.tanggal_rencana)}</span>
                 </p>
                 <p className="flex items-center justify-end gap-1 text-[#57534E]">
                   <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>Pukul {p.jam_rencana}</span>
+                  <span>Pukul {formatPlanTime(p.jam_rencana)} WITA</span>
                 </p>
               </div>
             </div>
@@ -301,8 +377,30 @@ export function PlannedVisitsList({
                         {o.nama_pejabat} — {o.jabatan}
                       </option>
                     ))}
+                    <option value={CUSTOM_ROUTE_VALUE}>
+                      Lainnya (Sebutkan nama / tujuan secara manual)
+                    </option>
                   </select>
                 </div>
+
+                {routeTarget === CUSTOM_ROUTE_VALUE && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#292524] block">
+                      Nama Pejabat / Tujuan yang Dituju{' '}
+                      <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={customRouteTarget}
+                      onChange={(e) => setCustomRouteTarget(e.target.value)}
+                      placeholder="Tuliskan nama pegawai, pejabat, atau bagian yang dituju tamu"
+                      className="sigap-input text-xs bg-white"
+                    />
+                    <p className="text-[11px] text-[#78716C]">
+                      Terisi otomatis sesuai tujuan kunjungan tamu ({p.tujuan_pejabat || '—'}) dan dapat Anda sesuaikan.
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-[#292524] block">
@@ -312,7 +410,7 @@ export function PlannedVisitsList({
                     type="text"
                     value={routeNote}
                     onChange={(e) => setRouteNote(e.target.value)}
-                    placeholder="Contoh: Diarahkan oleh Front Office ke pejabat terkait."
+                    placeholder="Contoh: Diarahkan oleh Front Office ke pejabat / pegawai terkait."
                     className="sigap-input text-xs"
                   />
                 </div>
@@ -327,16 +425,30 @@ export function PlannedVisitsList({
                   </button>
                   <button
                     type="button"
-                    disabled={isSaving}
-                    onClick={() =>
+                    disabled={
+                      isSaving ||
+                      (routeTarget === CUSTOM_ROUTE_VALUE &&
+                        customRouteTarget.trim().length < 2)
+                    }
+                    onClick={() => {
+                      const finalTarget =
+                        routeTarget === CUSTOM_ROUTE_VALUE
+                          ? customRouteTarget.trim()
+                          : routeTarget;
+                      if (!finalTarget) {
+                        setErrorMsg(
+                          'Mohon pilih pejabat tujuan atau isi nama tujuan lainnya.'
+                        );
+                        return;
+                      }
                       void handleUpdate(
                         p.kode_rencana,
                         p.status_rencana,
                         routeNote.trim() ||
-                          `Tujuan kunjungan diarahkan ke ${routeTarget}.`,
-                        routeTarget
-                      )
-                    }
+                          `Tujuan kunjungan diarahkan ke ${finalTarget}.`,
+                        finalTarget
+                      );
+                    }}
                     className="sigap-btn-primary text-xs py-1.5 px-3.5"
                   >
                     {isSaving ? 'Menyimpan...' : 'Simpan Pengarahan'}

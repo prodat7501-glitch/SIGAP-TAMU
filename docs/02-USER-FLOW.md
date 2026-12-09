@@ -38,7 +38,7 @@
 2. **Banner Cakupan Akses & Tab Operasional:**
    - **Pimpinan / Pejabat Individu (`PIMPINAN` / `PEJABAT`):** Hanya melihat & mengelola status kehadirannya sendiri, serta tamu/rencana kunjungan yang ditujukan kepada dirinya sendiri.
    - **Sekretaris Pimpinan (`SEKRETARIS`):** Hanya melihat seluruh tamu & rencana kunjungan jajaran Pimpinan, mengelola status kehadiran Pimpinan, serta dapat membantu input tamu.
-   - **Front Office (`RESEPSIONIS`):** Melihat seluruh tamu & rencana kunjungan (termasuk tujuan `Lainnya`), mengarahkan/mengalihkan tujuan ke pejabat yang tepat (`Arahkan / Alihkan Tujuan`), membantu input tamu, dan mengatur kehadiran semua pejabat.
+   - **Front Office (`RESEPSIONIS`):** Melihat seluruh tamu & rencana kunjungan (termasuk tujuan `Lainnya`), mengarahkan/mengalihkan tujuan ke pejabat terdaftar maupun opsi **`Lainnya (Sebutkan nama / tujuan secara manual)`** yang otomatis terisi sesuai tujuan yang diketik tamu (`Arahkan / Alihkan Tujuan` & `Arahkan Tujuan`), membantu input tamu, dan mengatur kehadiran semua pejabat.
    - **Super Admin (`SUPER_ADMIN`):** Semua akses Front Office ditambah tab **Pejabat & Akun** untuk menambah/mengedit/menghapus profil & foto pejabat serta mengelola akun/PIN internal.
 3. **Ubah PIN Mandiri (Semua Role):**
    - Setiap user yang sudah login dapat menekan tombol **Ubah PIN** di bilah atas panel.

@@ -38,6 +38,8 @@ interface GuestDispositionListProps {
   onRefresh: () => void;
 }
 
+const CUSTOM_REDIRECT_VALUE = 'LAINNYA';
+
 type StatusFilter = 'ALL' | VisitStatus;
 
 export function GuestDispositionList({
@@ -56,6 +58,7 @@ export function GuestDispositionList({
   const [actionMode, setActionMode] = useState<VisitStatus>('DISETUJUI_MASUK');
   const [actionNote, setActionNote] = useState<string>('');
   const [redirectTarget, setRedirectTarget] = useState<string>('');
+  const [customRedirectTarget, setCustomRedirectTarget] = useState<string>('');
   const [savingTicket, setSavingTicket] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [zoomPhoto, setZoomPhoto] = useState<{
@@ -122,18 +125,24 @@ export function GuestDispositionList({
     setActiveActionTicket(guest.kode_tiket);
     setActionMode(mode);
     setActionNote(guest.catatan_pimpinan || '');
+    const guestTarget = String(guest.tujuan_pejabat || '').trim();
+    const matchedOfficial = officials.find((o) =>
+      guestTarget.toLowerCase().includes(String(o.nama_pejabat || '').toLowerCase())
+    );
     const candidate =
       officials.find(
         (o) =>
-          !String(guest.tujuan_pejabat || '')
-            .toLowerCase()
-            .includes(String(o.nama_pejabat || '').toLowerCase())
+          !guestTarget.toLowerCase().includes(String(o.nama_pejabat || '').toLowerCase())
       ) || officials[0];
-    setRedirectTarget(
-      candidate
-        ? `${candidate.nama_pejabat} (${candidate.jabatan})`
-        : 'Sekretaris Instansi'
-    );
+
+    if (mode === 'DIALIHKAN' && guestTarget && !matchedOfficial) {
+      setRedirectTarget(CUSTOM_REDIRECT_VALUE);
+    } else if (candidate) {
+      setRedirectTarget(`${candidate.nama_pejabat} (${candidate.jabatan})`);
+    } else {
+      setRedirectTarget(CUSTOM_REDIRECT_VALUE);
+    }
+    setCustomRedirectTarget(guestTarget);
   };
 
   const executeDisposition = async (
@@ -521,24 +530,50 @@ export function GuestDispositionList({
                     </div>
 
                     {actionMode === 'DIALIHKAN' && (
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#292524] block">
-                          Pejabat / Bidang Pengganti
-                        </label>
-                        <select
-                          value={redirectTarget}
-                          onChange={(e) => setRedirectTarget(e.target.value)}
-                          className="sigap-input text-xs bg-white"
-                        >
-                          {officials.map((o) => (
-                            <option
-                              key={o.id_pejabat}
-                              value={`${o.nama_pejabat} (${o.jabatan})`}
-                            >
-                              {o.nama_pejabat} — {o.jabatan}
+                      <div className="space-y-2.5">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-[#292524] block">
+                            Pejabat / Bidang Tujuan
+                          </label>
+                          <select
+                            value={redirectTarget}
+                            onChange={(e) => setRedirectTarget(e.target.value)}
+                            className="sigap-input text-xs bg-white"
+                          >
+                            {officials.map((o) => (
+                              <option
+                                key={o.id_pejabat}
+                                value={`${o.nama_pejabat} (${o.jabatan})`}
+                              >
+                                {o.nama_pejabat} — {o.jabatan}
+                              </option>
+                            ))}
+                            <option value={CUSTOM_REDIRECT_VALUE}>
+                              Lainnya (Sebutkan nama / tujuan secara manual)
                             </option>
-                          ))}
-                        </select>
+                          </select>
+                        </div>
+
+                        {redirectTarget === CUSTOM_REDIRECT_VALUE && (
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-[#292524] block">
+                              Nama Pejabat / Tujuan yang Dituju{' '}
+                              <span className="text-[#B91C1C]">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={customRedirectTarget}
+                              onChange={(e) =>
+                                setCustomRedirectTarget(e.target.value)
+                              }
+                              placeholder="Tuliskan nama pegawai, pejabat, atau bagian yang dituju tamu"
+                              className="sigap-input text-xs bg-white"
+                            />
+                            <p className="text-[11px] text-[#78716C]">
+                              Terisi otomatis sesuai tujuan kunjungan tamu ({guest.tujuan_pejabat || '—'}) dan dapat Anda sesuaikan.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -571,15 +606,32 @@ export function GuestDispositionList({
                       </button>
                       <button
                         type="button"
-                        disabled={isSaving}
-                        onClick={() =>
+                        disabled={
+                          isSaving ||
+                          (actionMode === 'DIALIHKAN' &&
+                            redirectTarget === CUSTOM_REDIRECT_VALUE &&
+                            customRedirectTarget.trim().length < 2)
+                        }
+                        onClick={() => {
+                          const finalRedirect =
+                            actionMode === 'DIALIHKAN'
+                              ? redirectTarget === CUSTOM_REDIRECT_VALUE
+                                ? customRedirectTarget.trim()
+                                : redirectTarget
+                              : undefined;
+                          if (actionMode === 'DIALIHKAN' && !finalRedirect) {
+                            setErrorMsg(
+                              'Mohon pilih pejabat tujuan atau tuliskan nama tujuan lainnya.'
+                            );
+                            return;
+                          }
                           void executeDisposition(
                             guest.kode_tiket,
                             actionMode,
                             actionNote.trim(),
-                            actionMode === 'DIALIHKAN' ? redirectTarget : undefined
-                          )
-                        }
+                            finalRedirect
+                          );
+                        }}
                         className="sigap-btn-primary text-xs py-1.5 px-3.5"
                       >
                         {isSaving ? 'Menyimpan...' : 'Simpan Disposisi'}
