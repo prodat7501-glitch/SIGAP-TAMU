@@ -134,14 +134,43 @@ function DaftarHadirContent() {
     try {
       const res = await lookupPlannedVisit(cleaned);
       const p = res.data;
-      setLoadedPlanCode(p.kode_rencana);
-      setJenisTamu(p.jenis_tamu || 'EKSTERNAL');
-      setNamaTamu(p.nama_tamu || '');
-      setAsalInstansi(p.asal_instansi || '');
-      if (p.no_whatsapp) setNoWhatsapp(p.no_whatsapp);
-      setJumlahRombongan(p.jumlah_rombongan || 1);
-      setTujuanPejabat(p.tujuan_pejabat || 'Pimpinan Instansi');
-      const incomingCat = p.kategori_keperluan || '';
+      setLoadedPlanCode(String(p.kode_rencana || cleaned));
+      setJenisTamu(
+        String(p.jenis_tamu || 'EKSTERNAL').toUpperCase() === 'INTERNAL'
+          ? 'INTERNAL'
+          : 'EKSTERNAL'
+      );
+      setNamaTamu(String(p.nama_tamu ?? '').trim());
+      setAsalInstansi(String(p.asal_instansi ?? '').trim());
+      if (p.no_whatsapp !== undefined && p.no_whatsapp !== null && String(p.no_whatsapp).trim() !== '') {
+        setNoWhatsapp(String(p.no_whatsapp).trim());
+      }
+      if ('nik_atau_identitas' in p && p.nik_atau_identitas) {
+        setNikIdentitas(String(p.nik_atau_identitas).trim());
+      }
+      setJumlahRombongan(Math.max(1, Number(p.jumlah_rombongan) || 1));
+
+      const incomingTujuan = String(p.tujuan_pejabat ?? '').trim();
+      if (incomingTujuan) {
+        const knownTargets = officials.map((o) =>
+          o.id_pejabat.toUpperCase() === 'PIM-01'
+            ? 'Pimpinan Instansi'
+            : `${o.nama_pejabat} (${o.jabatan})`
+        );
+        if (
+          knownTargets.length === 0 ||
+          knownTargets.includes(incomingTujuan) ||
+          incomingTujuan === 'Pimpinan Instansi'
+        ) {
+          setTujuanPejabat(incomingTujuan);
+          setTujuanLainnya('');
+        } else {
+          setTujuanPejabat('LAINNYA');
+          setTujuanLainnya(incomingTujuan);
+        }
+      }
+
+      const incomingCat = String(p.kategori_keperluan ?? '').trim();
       if (
         (MAKSUD_KUNJUNGAN_OPTIONS as readonly string[]).includes(incomingCat)
       ) {
@@ -151,9 +180,9 @@ function DaftarHadirContent() {
         setKategoriKeperluan('Lainnya');
         setMaksudLainnya(incomingCat);
       }
-      setMaksudTujuan(p.maksud_tujuan || '');
+      setMaksudTujuan(String(p.maksud_tujuan ?? '').trim());
       setPlanMessage(
-        `Data dari rencana kunjungan ${p.kode_rencana} telah diisi otomatis. Silakan periksa lalu lanjutkan.`
+        `Data dari rencana kunjungan ${String(p.kode_rencana || cleaned)} telah diisi otomatis. Silakan periksa lalu klik Selanjutnya.`
       );
     } catch (err) {
       setPlanMessage(null);
@@ -210,15 +239,16 @@ function DaftarHadirContent() {
 
   const handleGoStep2 = () => {
     setError(null);
-    if (noWhatsapp.replace(/[^0-9]/g, '').length < 10) {
+    const waDigits = String(noWhatsapp ?? '').replace(/[^0-9]/g, '');
+    if (waDigits.length < 10) {
       setError('Mohon masukkan nomor WhatsApp aktif yang valid.');
       return;
     }
-    if (namaTamu.trim().length < 2) {
+    if (String(namaTamu ?? '').trim().length < 2) {
       setError('Mohon lengkapi nama lengkap Anda.');
       return;
     }
-    if (asalInstansi.trim().length < 2) {
+    if (String(asalInstansi ?? '').trim().length < 2) {
       setError('Mohon cantumkan asal instansi, satuan kerja, atau masyarakat umum.');
       return;
     }
@@ -228,23 +258,23 @@ function DaftarHadirContent() {
 
   const handleGoStep3 = () => {
     setError(null);
-    if (!tujuanPejabat) {
+    if (!String(tujuanPejabat ?? '').trim()) {
       setError('Mohon pilih pejabat atau bagian tujuan kunjungan terlebih dahulu.');
       return;
     }
-    if (tujuanPejabat === 'LAINNYA' && tujuanLainnya.trim().length < 2) {
+    if (tujuanPejabat === 'LAINNYA' && String(tujuanLainnya ?? '').trim().length < 2) {
       setError('Mohon tuliskan tujuan kunjungan lainnya secara jelas.');
       return;
     }
-    if (!kategoriKeperluan) {
+    if (!String(kategoriKeperluan ?? '').trim()) {
       setError('Mohon pilih maksud kunjungan terlebih dahulu.');
       return;
     }
-    if (kategoriKeperluan === 'Lainnya' && maksudLainnya.trim().length < 2) {
+    if (kategoriKeperluan === 'Lainnya' && String(maksudLainnya ?? '').trim().length < 2) {
       setError('Mohon tuliskan maksud kunjungan lainnya secara singkat.');
       return;
     }
-    if (maksudTujuan.trim().length < 3) {
+    if (String(maksudTujuan ?? '').trim().length < 3) {
       setError('Mohon uraikan topik kedatangan Anda secara singkat.');
       return;
     }
@@ -259,9 +289,13 @@ function DaftarHadirContent() {
   };
 
   const finalTujuanDisplay =
-    tujuanPejabat === 'LAINNYA' ? tujuanLainnya.trim() : tujuanPejabat;
+    tujuanPejabat === 'LAINNYA'
+      ? String(tujuanLainnya ?? '').trim()
+      : String(tujuanPejabat ?? '').trim();
   const finalKategoriValue =
-    kategoriKeperluan === 'Lainnya' ? maksudLainnya.trim() : kategoriKeperluan;
+    kategoriKeperluan === 'Lainnya'
+      ? String(maksudLainnya ?? '').trim()
+      : String(kategoriKeperluan ?? '').trim();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -277,13 +311,13 @@ function DaftarHadirContent() {
     setSubmitting(true);
     try {
       const response = await submitGuestCheckIn({
-        nama_tamu: namaTamu.trim(),
-        nik_atau_identitas: nikIdentitas.trim(),
-        asal_instansi: asalInstansi.trim(),
-        no_whatsapp: noWhatsapp.trim(),
+        nama_tamu: String(namaTamu ?? '').trim(),
+        nik_atau_identitas: String(nikIdentitas ?? '').trim(),
+        asal_instansi: String(asalInstansi ?? '').trim(),
+        no_whatsapp: String(noWhatsapp ?? '').trim(),
         tujuan_pejabat: finalTujuanDisplay,
         kategori_keperluan: finalKategoriValue,
-        maksud_tujuan: maksudTujuan.trim(),
+        maksud_tujuan: String(maksudTujuan ?? '').trim(),
         jumlah_rombongan: jumlahRombongan,
         foto_base64: selfie.fotoBase64,
         skor_deteksi_wajah: selfie.skorDeteksiWajah,

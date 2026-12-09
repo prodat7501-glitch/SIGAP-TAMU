@@ -134,6 +134,7 @@ export interface PlannedVisitPublicRecord {
   jam_rencana: string;
   jenis_tamu: GuestType;
   nama_tamu: string;
+  nik_atau_identitas?: string;
   asal_instansi: string;
   whatsapp_tersamarkan?: string;
   no_whatsapp?: string;

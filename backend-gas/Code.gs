@@ -930,19 +930,20 @@ function handleLookupPlannedVisit_(payload) {
     if (String(plans[i].kode_rencana).trim().toUpperCase() === kode) {
       var p = plans[i];
       return {
-        kode_rencana: p.kode_rencana,
-        tanggal_rencana: p.tanggal_rencana,
-        jam_rencana: p.jam_rencana,
-        jenis_tamu: p.jenis_tamu,
-        nama_tamu: p.nama_tamu,
-        asal_instansi: p.asal_instansi,
-        no_whatsapp: p.no_whatsapp,
-        tujuan_pejabat: p.tujuan_pejabat,
-        kategori_keperluan: p.kategori_keperluan,
-        maksud_tujuan: p.maksud_tujuan,
+        kode_rencana: String(p.kode_rencana || ''),
+        tanggal_rencana: String(p.tanggal_rencana || ''),
+        jam_rencana: String(p.jam_rencana || ''),
+        jenis_tamu: String(p.jenis_tamu || 'EKSTERNAL'),
+        nama_tamu: String(p.nama_tamu || ''),
+        nik_atau_identitas: String(p.nik_atau_identitas || ''),
+        asal_instansi: String(p.asal_instansi || ''),
+        no_whatsapp: String(p.no_whatsapp || ''),
+        tujuan_pejabat: String(p.tujuan_pejabat || ''),
+        kategori_keperluan: String(p.kategori_keperluan || ''),
+        maksud_tujuan: String(p.maksud_tujuan || ''),
         jumlah_rombongan: Number(p.jumlah_rombongan) || 1,
-        status_rencana: p.status_rencana,
-        catatan_petugas: p.catatan_petugas || ''
+        status_rencana: String(p.status_rencana || 'TERJADWAL'),
+        catatan_petugas: String(p.catatan_petugas || '')
       };
     }
   }
