@@ -289,11 +289,11 @@ export default function DashboardHomePage() {
           <div className="p-5 space-y-4">
             {/* Grid Kartu Seluruh Pejabat (Tanpa Duplikasi) */}
             {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {[1, 2, 3, 4].map((i) => (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
                   <div
                     key={i}
-                    className="h-20 rounded-lg bg-[#F5F5F4] animate-pulse"
+                    className="h-24 rounded-lg bg-[#F5F5F4] animate-pulse"
                   />
                 ))}
               </div>
@@ -303,7 +303,7 @@ export default function DashboardHomePage() {
                 Dashboard.
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {dashboardOfficials.map((off) => {
                   const meta =
                     LEADER_STATUS_META[off.status_kehadiran] ||
@@ -312,48 +312,50 @@ export default function DashboardHomePage() {
                   return (
                     <div
                       key={off.id_pejabat}
-                      className={`rounded-lg border p-3.5 space-y-2 ${
+                      className={`rounded-lg border p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-sm ${
                         isPrimary
-                          ? 'border-[#B45309]/45 bg-[#FFFDF9]'
+                          ? 'border-[#B45309]/55 bg-[#FFFDF9]'
                           : 'border-[#E7E5E4] bg-[#FAF9F6]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <OfficialAvatar
-                            name={off.nama_pejabat}
-                            photoUrl={off.url_foto_pejabat}
-                            driveFileId={off.drive_foto_pejabat_id}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-[13px] font-bold text-[#1C1917] truncate">
+                      <div className="flex items-start gap-4">
+                        <OfficialAvatar
+                          name={off.nama_pejabat}
+                          photoUrl={off.url_foto_pejabat}
+                          driveFileId={off.drive_foto_pejabat_id}
+                          size="xl"
+                        />
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-bold text-[#1C1917] leading-snug">
                               {off.nama_pejabat}
                             </p>
-                            <p className="text-[11px] text-[#78716C] truncate">
-                              {off.jabatan}
-                            </p>
-                            {off.nip_pejabat && (
-                              <p className="text-[10px] text-[#A8A29E] truncate">
-                                NIP. {off.nip_pejabat}
-                              </p>
-                            )}
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
+                              />
+                              {meta.shortLabel}
+                            </span>
                           </div>
-                        </div>
 
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
-                          />
-                          {meta.shortLabel}
-                        </span>
+                          <p className="text-xs font-medium text-[#57534E] leading-relaxed">
+                            {off.jabatan}
+                          </p>
+
+                          {off.nip_pejabat && (
+                            <p className="text-[11px] text-[#78716C]">
+                              NIP. {off.nip_pejabat}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
                       {off.keterangan_publik &&
                         off.status_kehadiran !== 'ADA_DI_KANTOR' && (
-                          <p className="text-[11px] text-[#57534E] bg-white border border-[#E7E5E4] rounded px-2.5 py-1.5 leading-snug line-clamp-2">
+                          <p className="text-xs text-[#57534E] bg-white border border-[#E7E5E4] rounded-lg px-3 py-2 leading-relaxed">
                             {off.keterangan_publik}
                           </p>
                         )}

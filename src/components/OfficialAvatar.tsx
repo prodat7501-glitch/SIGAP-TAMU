@@ -7,7 +7,7 @@ interface OfficialAvatarProps {
   name: string;
   photoUrl?: string;
   driveFileId?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
 function getInitials(name: string): string {
@@ -25,6 +25,7 @@ const SIZE_CLASSES = {
   sm: 'w-10 h-10 text-xs',
   md: 'w-12 h-12 text-sm',
   lg: 'w-16 h-16 text-base',
+  xl: 'w-[68px] h-[68px] text-lg',
 };
 
 export function OfficialAvatar({
