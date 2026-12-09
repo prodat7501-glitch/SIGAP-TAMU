@@ -22,6 +22,7 @@ import {
   getDriveImageUrl,
   VISIT_STATUS_META,
 } from '@/lib/formatters';
+import { ThankYouBannerCard } from '@/components/ThankYouBannerCard';
 import type { PublicTicketRecord } from '@/types/sigap';
 
 interface DigitalVisitorPassProps {
@@ -83,18 +84,12 @@ export function DigitalVisitorPass({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {showSuccessBanner && (
-        <div className="no-print rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-4 text-sm text-[#15803D]">
-          <p className="font-semibold">
-            Data kunjungan Anda telah tercatat. Silakan tunjukkan kode tiket ini kepada
-            petugas meja depan.
-          </p>
-          <p className="text-xs text-[#166534] mt-1">
-            Simpan atau cetak kartu tiket digital di bawah ini untuk memantau status
-            persetujuan dan melakukan check-out setelah kunjungan selesai.
-          </p>
-        </div>
+        <ThankYouBannerCard
+          title="Terima Kasih!"
+          message="Data kunjungan Anda telah tercatat. Silakan tunjukkan kode tiket di bawah ini kepada petugas meja depan."
+        />
       )}
 
       <div className="sigap-card overflow-hidden">

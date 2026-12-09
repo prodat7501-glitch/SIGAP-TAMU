@@ -1,12 +1,10 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import Link from 'next/link';
 import {
   AlertCircle,
   Armchair,
   ArrowLeft,
-  CheckCircle2,
   Info,
   Loader2,
   MessageSquare,
@@ -19,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
+import { ThankYouBannerCard } from '@/components/ThankYouBannerCard';
 import { findVisitsForSurvey, submitSurvey } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
@@ -439,33 +438,10 @@ export default function SurveiPage() {
 
         {/* Konfirmasi Sukses */}
         {completedId && selectedVisit && (
-          <section className="sigap-card p-7 bg-[#F0FDF4]/60 border-[#BBF7D0] space-y-4 text-center">
-            <CheckCircle2
-              className="w-12 h-12 text-[#15803D] mx-auto"
-              strokeWidth={1.75}
-            />
-            <div className="space-y-1.5">
-              <h3 className="font-heading text-lg font-bold text-[#1C1917]">
-                Terima Kasih Atas Penilaian Anda
-              </h3>
-              <p className="text-sm text-[#44403C]">
-                Survei kepuasan layanan (<strong>{completedId}</strong>) telah
-                tersimpan dan kunjungan Anda telah tercatat selesai.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2.5 pt-2">
-              <Link href="/" className="sigap-btn-primary text-xs">
-                Kembali ke Dashboard
-              </Link>
-              <button
-                type="button"
-                onClick={handleResetLookup}
-                className="sigap-btn-secondary text-xs"
-              >
-                Isi Survei Lainnya
-              </button>
-            </div>
-          </section>
+          <ThankYouBannerCard
+            title="Terima Kasih!"
+            message="Masukan Anda sangat berharga bagi kami untuk terus meningkatkan kualitas pelayanan."
+          />
         )}
       </div>
     </SplitLayoutShell>

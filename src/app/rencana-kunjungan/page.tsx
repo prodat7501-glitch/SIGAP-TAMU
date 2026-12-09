@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { SplitLayoutShell, type SidebarStep } from '@/components/SplitLayoutShell';
 import { SelectedOfficialCard } from '@/components/SelectedOfficialCard';
+import { ThankYouBannerCard } from '@/components/ThankYouBannerCard';
 import { TupoksiHelper } from '@/components/TupoksiHelper';
 import { fetchPublicStatus, submitPlannedVisit } from '@/lib/gas-api';
 import {
@@ -273,18 +274,11 @@ export default function RencanaKunjunganPage() {
       sidebarNote="Pastikan tanggal, jam kerja (Senin–Jumat, 08.00–16.00), dan tujuan kunjungan telah sesuai. Saat tiba di lokasi, Anda tetap perlu melakukan daftar hadir & verifikasi swafoto."
     >
       {createdPlan ? (
-        <div className="space-y-4">
-          <div className="no-print rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex items-start gap-2.5 text-sm text-[#15803D]">
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={1.75} />
-            <div>
-              <p className="font-bold">Rencana Kunjungan Berhasil Terjadwal</p>
-              <p className="text-xs text-[#166534] mt-0.5">
-                Simpan kode rencana kunjungan di bawah ini. Saat tiba di kantor,
-                masukkan kode ini pada halaman Daftar Hadir Tamu agar data Anda
-                terisi otomatis.
-              </p>
-            </div>
-          </div>
+        <div className="space-y-5">
+          <ThankYouBannerCard
+            title="Terima Kasih!"
+            message="Rencana kunjungan Anda telah terjadwal. Simpan kode rencana di bawah ini untuk mempercepat pengisian daftar hadir saat Anda tiba di kantor."
+          />
 
           <div className="sigap-card overflow-hidden">
             <div className="bg-[#7F1D1D] text-white px-5 py-4 border-b-2 border-[#B45309] flex flex-wrap items-center justify-between gap-3">
