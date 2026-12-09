@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import { updatePlannedVisitStatus } from '@/lib/gas-api';
 import {
+  formatVisitCategory,
   formatWhatsAppLink,
-  VISIT_CATEGORY_LABELS,
 } from '@/lib/formatters';
 import type {
   FullPlannedVisitRecord,
@@ -167,9 +167,7 @@ export function PlannedVisitsList({
               <span>
                 Tujuan: <strong className="text-[#7F1D1D]">{p.tujuan_pejabat}</strong>
               </span>
-              <span>
-                {VISIT_CATEGORY_LABELS[p.kategori_keperluan] || p.kategori_keperluan}
-              </span>
+              <span>{formatVisitCategory(p.kategori_keperluan)}</span>
             </div>
 
             <div className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-3 text-xs sm:text-sm text-[#292524]">

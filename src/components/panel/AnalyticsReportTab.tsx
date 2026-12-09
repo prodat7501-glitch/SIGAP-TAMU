@@ -10,14 +10,10 @@ import {
 } from 'lucide-react';
 import {
   formatIndonesianDateTime,
-  VISIT_CATEGORY_LABELS,
+  formatVisitCategory,
   VISIT_STATUS_META,
 } from '@/lib/formatters';
-import type {
-  DashboardStats,
-  FullGuestRecord,
-  VisitCategory,
-} from '@/types/sigap';
+import type { DashboardStats, FullGuestRecord } from '@/types/sigap';
 
 interface AnalyticsReportTabProps {
   stats: DashboardStats;
@@ -29,9 +25,20 @@ export function AnalyticsReportTab({
   guests,
 }: AnalyticsReportTabProps) {
   const maxDaily = Math.max(1, ...stats.tren_7_hari.map((d) => d.jumlah));
+  const normalizedCategoryMap = Object.entries(stats.per_kategori || {}).reduce<
+    Record<string, number>
+  >((acc, [k, v]) => {
+    const label = formatVisitCategory(k);
+    const val = Number(v) || 0;
+    if (val > 0) acc[label] = (acc[label] || 0) + val;
+    return acc;
+  }, {});
+  const categoryEntries = Object.entries(normalizedCategoryMap).sort(
+    (a, b) => b[1] - a[1]
+  );
   const totalCategory = Math.max(
     1,
-    Object.values(stats.per_kategori).reduce((acc, n) => acc + n, 0)
+    categoryEntries.reduce((acc, [, n]) => acc + n, 0)
   );
 
   const handleExportCsv = () => {
@@ -69,7 +76,7 @@ export function AnalyticsReportTab({
         g.asal_instansi,
         g.no_whatsapp,
         g.tujuan_pejabat,
-        VISIT_CATEGORY_LABELS[g.kategori_keperluan] || g.kategori_keperluan,
+        formatVisitCategory(g.kategori_keperluan),
         g.maksud_tujuan,
         g.jumlah_rombongan,
         g.skor_deteksi_wajah,
@@ -230,28 +237,31 @@ export function AnalyticsReportTab({
             </p>
           </div>
           <div className="space-y-3">
-            {(Object.keys(VISIT_CATEGORY_LABELS) as VisitCategory[]).map((cat) => {
-              const count = stats.per_kategori[cat] || 0;
-              const pct = Math.round((count / totalCategory) * 100);
-              return (
-                <div key={cat} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#292524]">
-                      {VISIT_CATEGORY_LABELS[cat]}
-                    </span>
-                    <span className="text-[#57534E]">
-                      <strong>{count}</strong> ({pct}%)
-                    </span>
+            {categoryEntries.length === 0 ? (
+              <p className="text-xs text-[#78716C]">
+                Belum ada data maksud kunjungan yang tercatat.
+              </p>
+            ) : (
+              categoryEntries.map(([label, count]) => {
+                const pct = Math.round((count / totalCategory) * 100);
+                return (
+                  <div key={label} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#292524]">{label}</span>
+                      <span className="text-[#57534E]">
+                        <strong>{count}</strong> ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded bg-[#F5F5F4] overflow-hidden border border-[#E7E5E4]">
+                      <div
+                        className="h-full bg-[#B45309] rounded"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2.5 w-full rounded bg-[#F5F5F4] overflow-hidden border border-[#E7E5E4]">
-                    <div
-                      className="h-full bg-[#B45309] rounded"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       </div>

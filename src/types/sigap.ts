@@ -4,11 +4,7 @@ export type LeaderPresenceStatus =
   | 'DINAS_LUAR'
   | 'TIDAK_DI_TEMPAT';
 
-export type VisitCategory =
-  | 'AUDIENSI_PIMPINAN'
-  | 'KOORDINASI_DINAS'
-  | 'LAYANAN_ADMINISTRASI'
-  | 'LAINNYA';
+export type VisitCategory = string;
 
 export type VisitStatus =
   | 'MENUNGGU_KONFIRMASI'

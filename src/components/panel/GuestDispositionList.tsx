@@ -19,9 +19,9 @@ import { updateGuestDisposition } from '@/lib/gas-api';
 import {
   formatDurationBetween,
   formatIndonesianDateTime,
+  formatVisitCategory,
   formatWhatsAppLink,
   getDriveImageUrl,
-  VISIT_CATEGORY_LABELS,
   VISIT_STATUS_META,
 } from '@/lib/formatters';
 import type {
@@ -346,9 +346,7 @@ export function GuestDispositionList({
                         <strong className="text-[#7F1D1D]">{guest.tujuan_pejabat}</strong>
                       </span>
                       <span>
-                        Kategori:{' '}
-                        {VISIT_CATEGORY_LABELS[guest.kategori_keperluan] ||
-                          guest.kategori_keperluan}
+                        Maksud: {formatVisitCategory(guest.kategori_keperluan)}
                       </span>
                     </div>
 

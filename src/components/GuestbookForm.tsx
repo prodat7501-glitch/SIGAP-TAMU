@@ -6,6 +6,7 @@ import {
   Clock,
   Info,
   Loader2,
+  MessageSquare,
   Send,
 } from 'lucide-react';
 import {
@@ -15,8 +16,8 @@ import {
 import { submitGuestCheckIn } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
+  MAKSUD_KUNJUNGAN_OPTIONS,
   normalizeWhatsAppInput,
-  VISIT_CATEGORY_LABELS,
 } from '@/lib/formatters';
 import type {
   LeaderPresenceStatus,
@@ -92,8 +93,9 @@ export function GuestbookForm({
   const [asalInstansi, setAsalInstansi] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
   const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
-  const [kategoriKeperluan, setKategoriKeperluan] =
-    useState<VisitCategory>('AUDIENSI_PIMPINAN');
+  const [tujuanLainnya, setTujuanLainnya] = useState('');
+  const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
+  const [maksudLainnya, setMaksudLainnya] = useState('');
   const [jumlahRombongan, setJumlahRombongan] = useState(1);
   const [maksudTujuan, setMaksudTujuan] = useState('');
   const [selfie, setSelfie] = useState<CapturedSelfie | null>(null);
@@ -110,12 +112,19 @@ export function GuestbookForm({
 
   const isTargetingLeader = tujuanPejabat === 'Pimpinan Instansi';
 
+  const finalTujuan =
+    tujuanPejabat === 'LAINNYA' ? tujuanLainnya.trim() : tujuanPejabat;
+  const finalKategori =
+    kategoriKeperluan === 'Lainnya' ? maksudLainnya.trim() : kategoriKeperluan;
+
   const canSubmit =
     !submitting &&
     namaTamu.trim().length >= 2 &&
     asalInstansi.trim().length >= 2 &&
     noWhatsapp.replace(/[^0-9]/g, '').length >= 10 &&
-    maksudTujuan.trim().length >= 5 &&
+    finalTujuan.length >= 2 &&
+    finalKategori.length >= 2 &&
+    maksudTujuan.trim().length >= 3 &&
     Boolean(selfie) &&
     (selfie?.skorDeteksiWajah ?? 0) >= 0.8;
 
@@ -137,8 +146,8 @@ export function GuestbookForm({
         nik_atau_identitas: nikIdentitas.trim(),
         asal_instansi: asalInstansi.trim(),
         no_whatsapp: noWhatsapp.trim(),
-        tujuan_pejabat: tujuanPejabat,
-        kategori_keperluan: kategoriKeperluan,
+        tujuan_pejabat: finalTujuan,
+        kategori_keperluan: finalKategori,
         maksud_tujuan: maksudTujuan.trim(),
         jumlah_rombongan: jumlahRombongan,
         foto_base64: selfie.fotoBase64,
@@ -313,7 +322,19 @@ export function GuestbookForm({
                     {opt.label}
                   </option>
                 ))}
+                <option value="LAINNYA">Lainnya (Sebutkan secara manual)</option>
               </select>
+              {tujuanPejabat === 'LAINNYA' && (
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={tujuanLainnya}
+                  onChange={(e) => setTujuanLainnya(e.target.value)}
+                  placeholder="Tuliskan tujuan kunjungan lainnya..."
+                  className="sigap-input mt-2"
+                />
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -363,32 +384,44 @@ export function GuestbookForm({
               </div>
             )}
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label
               htmlFor="kategori_keperluan"
               className="block text-xs font-semibold text-[#292524]"
             >
-              Kategori Keperluan <span className="text-[#B91C1C]">*</span>
+              Maksud Kunjungan <span className="text-[#B91C1C]">*</span>
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {(Object.keys(VISIT_CATEGORY_LABELS) as VisitCategory[]).map((key) => {
-                const selected = kategoriKeperluan === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setKategoriKeperluan(key)}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border text-left transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
-                        : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
-                    }`}
-                  >
-                    {VISIT_CATEGORY_LABELS[key]}
-                  </button>
-                );
-              })}
+            <div className="relative">
+              <MessageSquare
+                className="w-4 h-4 text-[#7F1D1D] absolute left-3 top-1/2 -translate-y-1/2"
+                strokeWidth={1.75}
+              />
+              <select
+                id="kategori_keperluan"
+                required
+                value={kategoriKeperluan}
+                onChange={(e) => setKategoriKeperluan(e.target.value)}
+                className="sigap-input pl-9 bg-white"
+              >
+                <option value="">-- Pilih --</option>
+                {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
             </div>
+            {kategoriKeperluan === 'Lainnya' && (
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={maksudLainnya}
+                onChange={(e) => setMaksudLainnya(e.target.value)}
+                placeholder="Tuliskan maksud kunjungan lainnya..."
+                className="sigap-input"
+              />
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -396,7 +429,7 @@ export function GuestbookForm({
               htmlFor="maksud_tujuan"
               className="block text-xs font-semibold text-[#292524]"
             >
-              Maksud dan Tujuan Kedatangan <span className="text-[#B91C1C]">*</span>
+              Topik Kunjungan <span className="text-[#B91C1C]">*</span>
             </label>
             <textarea
               id="maksud_tujuan"

@@ -1,7 +1,6 @@
 import type {
   InternalRole,
   LeaderPresenceStatus,
-  VisitCategory,
   VisitStatus,
 } from '@/types/sigap';
 
@@ -126,12 +125,32 @@ export const VISIT_STATUS_META: Record<
   },
 };
 
-export const VISIT_CATEGORY_LABELS: Record<VisitCategory, string> = {
-  AUDIENSI_PIMPINAN: 'Audiensi Pimpinan',
-  KOORDINASI_DINAS: 'Koordinasi Dinas',
-  LAYANAN_ADMINISTRASI: 'Layanan Administrasi',
-  LAINNYA: 'Keperluan Lainnya',
+export const MAKSUD_KUNJUNGAN_OPTIONS = [
+  'Permohonan Informasi',
+  'Koordinasi Kelembagaan',
+  'Konsultasi',
+  'Pengajuan Permohonan Tertulis',
+  'Penyampaian Surat Resmi',
+  'Penyerahan Dokumen',
+  'Pengambilan Dokumen',
+  'Permintaan Data',
+  'Pertemuan Audiensi',
+  'Silaturahmi Institusional',
+  'Lainnya',
+] as const;
+
+export const VISIT_CATEGORY_LABELS: Record<string, string> = {
+  AUDIENSI_PIMPINAN: 'Pertemuan Audiensi',
+  KOORDINASI_DINAS: 'Koordinasi Kelembagaan',
+  LAYANAN_ADMINISTRASI: 'Permohonan Informasi',
+  LAINNYA: 'Lainnya',
 };
+
+export function formatVisitCategory(raw?: string | null): string {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return 'Lainnya';
+  return VISIT_CATEGORY_LABELS[cleaned.toUpperCase()] || cleaned;
+}
 
 export const ROLE_LABELS: Record<InternalRole, string> = {
   PIMPINAN: 'Pimpinan Instansi',

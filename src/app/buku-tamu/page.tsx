@@ -14,6 +14,7 @@ import {
   Clock,
   Info,
   Loader2,
+  MessageSquare,
   Phone,
   Search,
   Send,
@@ -34,8 +35,8 @@ import {
 } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
+  MAKSUD_KUNJUNGAN_OPTIONS,
   normalizeWhatsAppInput,
-  VISIT_CATEGORY_LABELS,
 } from '@/lib/formatters';
 import type {
   GuestType,
@@ -90,8 +91,9 @@ function DaftarHadirContent() {
 
   // Step 2
   const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
-  const [kategoriKeperluan, setKategoriKeperluan] =
-    useState<VisitCategory>('AUDIENSI_PIMPINAN');
+  const [tujuanLainnya, setTujuanLainnya] = useState('');
+  const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
+  const [maksudLainnya, setMaksudLainnya] = useState('');
   const [maksudTujuan, setMaksudTujuan] = useState('');
   const [pdpAgreed, setPdpAgreed] = useState(false);
 
@@ -138,7 +140,16 @@ function DaftarHadirContent() {
       if (p.no_whatsapp) setNoWhatsapp(p.no_whatsapp);
       setJumlahRombongan(p.jumlah_rombongan || 1);
       setTujuanPejabat(p.tujuan_pejabat || 'Pimpinan Instansi');
-      setKategoriKeperluan(p.kategori_keperluan || 'AUDIENSI_PIMPINAN');
+      const incomingCat = p.kategori_keperluan || '';
+      if (
+        (MAKSUD_KUNJUNGAN_OPTIONS as readonly string[]).includes(incomingCat)
+      ) {
+        setKategoriKeperluan(incomingCat);
+        setMaksudLainnya('');
+      } else if (incomingCat) {
+        setKategoriKeperluan('Lainnya');
+        setMaksudLainnya(incomingCat);
+      }
       setMaksudTujuan(p.maksud_tujuan || '');
       setPlanMessage(
         `Data dari rencana kunjungan ${p.kode_rencana} telah diisi otomatis. Silakan periksa lalu lanjutkan.`
@@ -216,8 +227,20 @@ function DaftarHadirContent() {
 
   const handleGoStep3 = () => {
     setError(null);
-    if (maksudTujuan.trim().length < 5) {
-      setError('Mohon uraikan maksud dan tujuan kedatangan Anda secara singkat.');
+    if (tujuanPejabat === 'LAINNYA' && tujuanLainnya.trim().length < 2) {
+      setError('Mohon tuliskan tujuan kunjungan lainnya secara jelas.');
+      return;
+    }
+    if (!kategoriKeperluan) {
+      setError('Mohon pilih maksud kunjungan terlebih dahulu.');
+      return;
+    }
+    if (kategoriKeperluan === 'Lainnya' && maksudLainnya.trim().length < 2) {
+      setError('Mohon tuliskan maksud kunjungan lainnya secara singkat.');
+      return;
+    }
+    if (maksudTujuan.trim().length < 3) {
+      setError('Mohon uraikan topik kedatangan Anda secara singkat.');
       return;
     }
     if (!pdpAgreed) {
@@ -229,6 +252,11 @@ function DaftarHadirContent() {
     setStep(3);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const finalTujuanDisplay =
+    tujuanPejabat === 'LAINNYA' ? tujuanLainnya.trim() : tujuanPejabat;
+  const finalKategoriValue =
+    kategoriKeperluan === 'Lainnya' ? maksudLainnya.trim() : kategoriKeperluan;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -248,8 +276,8 @@ function DaftarHadirContent() {
         nik_atau_identitas: nikIdentitas.trim(),
         asal_instansi: asalInstansi.trim(),
         no_whatsapp: noWhatsapp.trim(),
-        tujuan_pejabat: tujuanPejabat,
-        kategori_keperluan: kategoriKeperluan,
+        tujuan_pejabat: finalTujuanDisplay,
+        kategori_keperluan: finalKategoriValue,
         maksud_tujuan: maksudTujuan.trim(),
         jumlah_rombongan: jumlahRombongan,
         foto_base64: selfie.fotoBase64,
@@ -608,12 +636,38 @@ function DaftarHadirContent() {
                           {opt.label}
                         </option>
                       ))}
+                      <option value="LAINNYA">Lainnya (Sebutkan secara manual)</option>
                     </select>
+
+                    {tujuanPejabat === 'LAINNYA' && (
+                      <div className="space-y-1 pt-1">
+                        <label
+                          htmlFor="bt_tujuan_lainnya"
+                          className="block text-xs font-semibold text-[#7F1D1D]"
+                        >
+                          Tuliskan Tujuan Kunjungan Lainnya{' '}
+                          <span className="text-[#B91C1C]">*</span>
+                        </label>
+                        <input
+                          id="bt_tujuan_lainnya"
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={tujuanLainnya}
+                          onChange={(e) => setTujuanLainnya(e.target.value)}
+                          placeholder="Contoh: Tim Pokja / Panitia Seleksi / Bagian Lainnya"
+                          className="sigap-input"
+                        />
+                      </div>
+                    )}
 
                     <TupoksiHelper
                       officials={officials}
                       selectedValue={tujuanPejabat}
-                      onSelect={setTujuanPejabat}
+                      onSelect={(val) => {
+                        setTujuanPejabat(val);
+                        setTujuanLainnya('');
+                      }}
                     />
                   </div>
 
@@ -642,28 +696,55 @@ function DaftarHadirContent() {
                       </div>
                     )}
 
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold text-[#292524]">
-                      Kategori Keperluan <span className="text-[#B91C1C]">*</span>
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {(Object.keys(VISIT_CATEGORY_LABELS) as VisitCategory[]).map(
-                        (key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => setKategoriKeperluan(key)}
-                            className={`px-3 py-2 rounded-lg text-xs font-semibold border text-left transition-colors cursor-pointer ${
-                              kategoriKeperluan === key
-                                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
-                                : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
-                            }`}
-                          >
-                            {VISIT_CATEGORY_LABELS[key]}
-                          </button>
-                        )
-                      )}
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="bt_maksud_select"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Maksud Kunjungan <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <div className="relative">
+                      <MessageSquare
+                        className="w-4 h-4 text-[#7F1D1D] absolute left-3 top-1/2 -translate-y-1/2"
+                        strokeWidth={1.75}
+                      />
+                      <select
+                        id="bt_maksud_select"
+                        required
+                        value={kategoriKeperluan}
+                        onChange={(e) => setKategoriKeperluan(e.target.value)}
+                        className="sigap-input pl-9 bg-white"
+                      >
+                        <option value="">-- Pilih --</option>
+                        {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
                     </div>
+
+                    {kategoriKeperluan === 'Lainnya' && (
+                      <div className="space-y-1 pt-1">
+                        <label
+                          htmlFor="bt_maksud_lainnya"
+                          className="block text-xs font-semibold text-[#7F1D1D]"
+                        >
+                          Tuliskan Maksud Kunjungan Lainnya{' '}
+                          <span className="text-[#B91C1C]">*</span>
+                        </label>
+                        <input
+                          id="bt_maksud_lainnya"
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={maksudLainnya}
+                          onChange={(e) => setMaksudLainnya(e.target.value)}
+                          placeholder="Tuliskan maksud kunjungan Anda..."
+                          className="sigap-input"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -671,8 +752,7 @@ function DaftarHadirContent() {
                       htmlFor="bt_maksud"
                       className="block text-xs font-semibold text-[#292524]"
                     >
-                      Maksud &amp; Tujuan Kedatangan{' '}
-                      <span className="text-[#B91C1C]">*</span>
+                      Topik Kunjungan <span className="text-[#B91C1C]">*</span>
                     </label>
                     <textarea
                       id="bt_maksud"
@@ -745,7 +825,7 @@ function DaftarHadirContent() {
                   <div>
                     <strong className="text-[#1C1917]">{namaTamu}</strong> ({asalInstansi}
                     ) — Tujuan:{' '}
-                    <strong className="text-[#7F1D1D]">{tujuanPejabat}</strong>
+                    <strong className="text-[#7F1D1D]">{finalTujuanDisplay}</strong>
                   </div>
                   <button
                     type="button"

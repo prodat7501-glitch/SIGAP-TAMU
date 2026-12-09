@@ -1,18 +1,25 @@
 'use client';
 
-import { VISIT_CATEGORY_LABELS } from '@/lib/formatters';
-import type { PublicDashboardStats, VisitCategory } from '@/types/sigap';
+import { formatVisitCategory } from '@/lib/formatters';
+import type { PublicDashboardStats } from '@/types/sigap';
 
 interface PublicDashboardChartsProps {
   stats: PublicDashboardStats;
 }
 
-const CATEGORY_COLORS: Record<VisitCategory, string> = {
-  AUDIENSI_PIMPINAN: '#7F1D1D',
-  KOORDINASI_DINAS: '#B45309',
-  LAYANAN_ADMINISTRASI: '#15803D',
-  LAINNYA: '#57534E',
-};
+const WARM_DONUT_PALETTE = [
+  '#7F1D1D', // Deep Maroon
+  '#B45309', // Muted Brass
+  '#15803D', // Emerald Forest
+  '#44403C', // Warm Charcoal
+  '#B91C1C', // Terracotta Red
+  '#D97706', // Warm Gold
+  '#881337', // Burgundy
+  '#166534', // Deep Forest
+  '#78350F', // Bronze
+  '#57534E', // Stone Charcoal
+  '#9A3412', // Burnt Copper
+];
 
 export function PublicDashboardCharts({ stats }: PublicDashboardChartsProps) {
   // 1. Area Chart Data (Tren Mingguan)
@@ -47,30 +54,35 @@ export function PublicDashboardCharts({ stats }: PublicDashboardChartsProps) {
         ).toFixed(1)} L ${weekPoints[0].x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
       : '';
 
-  // 2. Donut Chart Data (Kategori Keperluan)
-  const categoryKeys: VisitCategory[] = [
-    'AUDIENSI_PIMPINAN',
-    'KOORDINASI_DINAS',
-    'LAYANAN_ADMINISTRASI',
-    'LAINNYA',
-  ];
-  const categoryTotal = categoryKeys.reduce(
-    (sum, k) => sum + (stats.per_kategori?.[k] || 0),
-    0
+  // 2. Donut Chart Data (Dinamis sesuai seluruh Maksud Kunjungan yang tercatat)
+  const rawCategoryEntries = Object.entries(stats.per_kategori || {}).reduce<
+    Record<string, number>
+  >((acc, [rawKey, rawCount]) => {
+    const label = formatVisitCategory(rawKey);
+    const val = Number(rawCount) || 0;
+    if (val > 0) {
+      acc[label] = (acc[label] || 0) + val;
+    }
+    return acc;
+  }, {});
+
+  const sortedCategories = Object.entries(rawCategoryEntries).sort(
+    (a, b) => b[1] - a[1]
   );
+
+  const categoryTotal = sortedCategories.reduce((sum, [, count]) => sum + count, 0);
   const radius = 56;
   const circumference = 2 * Math.PI * radius;
   let runningOffset = 0;
-  const donutSegments = categoryKeys.map((key) => {
-    const count = stats.per_kategori?.[key] || 0;
+  const donutSegments = sortedCategories.map(([label, count], idx) => {
     const pct = categoryTotal > 0 ? count / categoryTotal : 0;
     const dash = pct * circumference;
     const segment = {
-      key,
-      label: VISIT_CATEGORY_LABELS[key],
+      key: label,
+      label,
       count,
       pct: Math.round(pct * 100),
-      color: CATEGORY_COLORS[key],
+      color: WARM_DONUT_PALETTE[idx % WARM_DONUT_PALETTE.length],
       dash,
       offset: runningOffset,
     };
@@ -245,26 +257,32 @@ export function PublicDashboardCharts({ stats }: PublicDashboardChartsProps) {
               </div>
             </div>
 
-            <div className="flex-1 w-full space-y-2.5">
-              {donutSegments.map((seg) => (
-                <div
-                  key={seg.key}
-                  className="flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: seg.color }}
-                    />
-                    <span className="text-[#292524] font-medium truncate">
-                      {seg.label}
+            <div className="flex-1 w-full space-y-2.5 max-h-48 overflow-y-auto pr-1">
+              {donutSegments.length === 0 ? (
+                <p className="text-xs text-[#78716C]">
+                  Belum ada data maksud kunjungan pada rentang tanggal ini.
+                </p>
+              ) : (
+                donutSegments.map((seg) => (
+                  <div
+                    key={seg.key}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: seg.color }}
+                      />
+                      <span className="text-[#292524] font-medium truncate">
+                        {seg.label}
+                      </span>
+                    </div>
+                    <span className="text-[#57534E] shrink-0">
+                      <strong className="text-[#1C1917]">{seg.count}</strong> ({seg.pct}%)
                     </span>
                   </div>
-                  <span className="text-[#57534E] shrink-0">
-                    <strong className="text-[#1C1917]">{seg.count}</strong> ({seg.pct}%)
-                  </span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </section>

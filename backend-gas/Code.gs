@@ -549,12 +549,7 @@ function handleGetPublicStatus_(payload) {
   var rangeTotal = 0;
   var hourBuckets = {};
   var weekdayBuckets = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; // 1=Senin..5=Jumat
-  var categoryBuckets = {
-    AUDIENSI_PIMPINAN: 0,
-    KOORDINASI_DINAS: 0,
-    LAYANAN_ADMINISTRASI: 0,
-    LAINNYA: 0
-  };
+  var categoryBuckets = {};
   var targetBuckets = {};
   var weekBuckets = {};
 
@@ -591,12 +586,8 @@ function handleGetPublicStatus_(payload) {
         weekdayBuckets[isoDay]++;
       }
 
-      var cat = String(g.kategori_keperluan || 'LAINNYA').toUpperCase();
-      if (categoryBuckets[cat] !== undefined) {
-        categoryBuckets[cat]++;
-      } else {
-        categoryBuckets.LAINNYA++;
-      }
+      var cat = normalizeCategoryLabel_(g.kategori_keperluan);
+      categoryBuckets[cat] = (categoryBuckets[cat] || 0) + 1;
 
       var target = String(g.tujuan_pejabat || 'Pimpinan Instansi').trim();
       targetBuckets[target] = (targetBuckets[target] || 0) + 1;
@@ -727,7 +718,7 @@ function handleSubmitGuestCheckIn_(payload) {
   var asalInstansi = cleanText_(payload.asal_instansi, 160);
   var noWhatsapp = normalizeWhatsApp_(payload.no_whatsapp);
   var tujuanPejabat = cleanText_(payload.tujuan_pejabat, 120) || 'Pimpinan Instansi';
-  var kategoriKeperluan = String(payload.kategori_keperluan || 'AUDIENSI_PIMPINAN').trim().toUpperCase();
+  var kategoriKeperluan = cleanText_(payload.kategori_keperluan, 120) || 'Lainnya';
   var maksudTujuan = cleanText_(payload.maksud_tujuan, 600);
   var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
   var fotoBase64 = String(payload.foto_base64 || '').trim();
@@ -743,11 +734,8 @@ function handleSubmitGuestCheckIn_(payload) {
   if (!noWhatsapp || noWhatsapp.length < 10) {
     throw new Error('Nomor WhatsApp tidak valid. Mohon masukkan nomor yang aktif.');
   }
-  if (!maksudTujuan || maksudTujuan.length < 5) {
-    throw new Error('Mohon uraikan maksud dan tujuan kedatangan Anda secara singkat.');
-  }
-  if (VALID_CATEGORIES.indexOf(kategoriKeperluan) === -1) {
-    kategoriKeperluan = 'LAINNYA';
+  if (!maksudTujuan || maksudTujuan.length < 3) {
+    throw new Error('Mohon uraikan topik atau maksud kedatangan Anda secara singkat.');
   }
   if (isNaN(jumlahRombongan) || jumlahRombongan < 1) {
     jumlahRombongan = 1;
@@ -848,7 +836,7 @@ function handleSubmitPlannedVisit_(payload) {
   var noWhatsapp = normalizeWhatsApp_(payload.no_whatsapp);
   var email = cleanText_(payload.email, 120);
   var tujuanPejabat = cleanText_(payload.tujuan_pejabat, 120) || 'Pimpinan Instansi';
-  var kategoriKeperluan = String(payload.kategori_keperluan || 'AUDIENSI_PIMPINAN').trim().toUpperCase();
+  var kategoriKeperluan = cleanText_(payload.kategori_keperluan, 120) || 'Lainnya';
   var maksudTujuan = cleanText_(payload.maksud_tujuan, 600);
   var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
 
@@ -867,14 +855,11 @@ function handleSubmitPlannedVisit_(payload) {
   if (!noWhatsapp || noWhatsapp.length < 10) {
     throw new Error('Nomor WhatsApp aktif wajib diisi dengan benar.');
   }
-  if (!maksudTujuan || maksudTujuan.length < 5) {
+  if (!maksudTujuan || maksudTujuan.length < 3) {
     throw new Error('Mohon tuliskan topik atau maksud kunjungan Anda.');
   }
   if (jenisTamu !== 'INTERNAL' && jenisTamu !== 'EKSTERNAL') {
     jenisTamu = 'EKSTERNAL';
-  }
-  if (VALID_CATEGORIES.indexOf(kategoriKeperluan) === -1) {
-    kategoriKeperluan = 'LAINNYA';
   }
   if (isNaN(jumlahRombongan) || jumlahRombongan < 1) {
     jumlahRombongan = 1;
@@ -1233,12 +1218,7 @@ function handleGetDashboardData_(payload, currentUser) {
   var durationSumMinutes = 0;
   var durationCount = 0;
 
-  var byCategory = {
-    AUDIENSI_PIMPINAN: 0,
-    KOORDINASI_DINAS: 0,
-    LAYANAN_ADMINISTRASI: 0,
-    LAINNYA: 0
-  };
+  var byCategory = {};
 
   var dailyCountsMap = {};
 
@@ -1264,12 +1244,8 @@ function handleGetDashboardData_(payload, currentUser) {
       dailyCountsMap[dateKey] = (dailyCountsMap[dateKey] || 0) + 1;
     }
 
-    var cat = String(g.kategori_keperluan || 'LAINNYA');
-    if (byCategory[cat] !== undefined) {
-      byCategory[cat]++;
-    } else {
-      byCategory.LAINNYA++;
-    }
+    var cat = normalizeCategoryLabel_(g.kategori_keperluan);
+    byCategory[cat] = (byCategory[cat] || 0) + 1;
 
     var r = parseInt(g.rating_layanan, 10);
     if (!isNaN(r) && r >= 1 && r <= 5) {
@@ -1935,6 +1911,17 @@ function normalizeWhatsApp_(input) {
     return '62' + digits;
   }
   return digits;
+}
+
+function normalizeCategoryLabel_(raw) {
+  var val = cleanText_(raw, 120);
+  if (!val) return 'Lainnya';
+  var upper = val.toUpperCase();
+  if (upper === 'AUDIENSI_PIMPINAN') return 'Pertemuan Audiensi';
+  if (upper === 'KOORDINASI_DINAS') return 'Koordinasi Kelembagaan';
+  if (upper === 'LAYANAN_ADMINISTRASI') return 'Permohonan Informasi';
+  if (upper === 'LAINNYA') return 'Lainnya';
+  return val;
 }
 
 function cleanText_(value, maxLength) {

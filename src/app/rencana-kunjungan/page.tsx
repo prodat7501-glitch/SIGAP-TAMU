@@ -17,6 +17,7 @@ import {
   Loader2,
   Mail,
   MapPin,
+  MessageSquare,
   Phone,
   Printer,
   Send,
@@ -27,8 +28,9 @@ import { SplitLayoutShell, type SidebarStep } from '@/components/SplitLayoutShel
 import { TupoksiHelper } from '@/components/TupoksiHelper';
 import { fetchPublicStatus, submitPlannedVisit } from '@/lib/gas-api';
 import {
+  formatVisitCategory,
+  MAKSUD_KUNJUNGAN_OPTIONS,
   normalizeWhatsAppInput,
-  VISIT_CATEGORY_LABELS,
 } from '@/lib/formatters';
 import type {
   GuestType,
@@ -99,8 +101,9 @@ export default function RencanaKunjunganPage() {
   const [tanggalRencana, setTanggalRencana] = useState(getTomorrowIsoDate());
   const [jamRencana, setJamRencana] = useState('09:00');
   const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
-  const [kategoriKeperluan, setKategoriKeperluan] =
-    useState<VisitCategory>('AUDIENSI_PIMPINAN');
+  const [tujuanLainnya, setTujuanLainnya] = useState('');
+  const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
+  const [maksudLainnya, setMaksudLainnya] = useState('');
   const [maksudTujuan, setMaksudTujuan] = useState('');
   const [pdpAgreed, setPdpAgreed] = useState(false);
 
@@ -186,8 +189,20 @@ export default function RencanaKunjunganPage() {
       setError('Mohon pilih tanggal dan jam rencana kunjungan.');
       return;
     }
-    if (maksudTujuan.trim().length < 5) {
-      setError('Mohon ringkas topik atau maksud kunjungan Anda.');
+    if (tujuanPejabat === 'LAINNYA' && tujuanLainnya.trim().length < 2) {
+      setError('Mohon tuliskan tujuan kunjungan lainnya secara jelas.');
+      return;
+    }
+    if (!kategoriKeperluan) {
+      setError('Mohon pilih maksud kunjungan terlebih dahulu.');
+      return;
+    }
+    if (kategoriKeperluan === 'Lainnya' && maksudLainnya.trim().length < 2) {
+      setError('Mohon tuliskan maksud kunjungan lainnya secara singkat.');
+      return;
+    }
+    if (maksudTujuan.trim().length < 3) {
+      setError('Mohon ringkas topik kunjungan yang akan dibahas.');
       return;
     }
     if (!pdpAgreed) {
@@ -196,6 +211,11 @@ export default function RencanaKunjunganPage() {
       );
       return;
     }
+
+    const finalTujuan =
+      tujuanPejabat === 'LAINNYA' ? tujuanLainnya.trim() : tujuanPejabat;
+    const finalKategori =
+      kategoriKeperluan === 'Lainnya' ? maksudLainnya.trim() : kategoriKeperluan;
 
     setSubmitting(true);
     try {
@@ -209,8 +229,8 @@ export default function RencanaKunjunganPage() {
         alamat: alamat.trim(),
         no_whatsapp: noWhatsapp.trim(),
         email: email.trim(),
-        tujuan_pejabat: tujuanPejabat,
-        kategori_keperluan: kategoriKeperluan,
+        tujuan_pejabat: finalTujuan,
+        kategori_keperluan: finalKategori,
         maksud_tujuan: maksudTujuan.trim(),
         jumlah_rombongan: jumlahRombongan,
       });
@@ -327,10 +347,9 @@ export default function RencanaKunjunganPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#78716C]">Kategori Keperluan</dt>
+                  <dt className="text-xs text-[#78716C]">Maksud Kunjungan</dt>
                   <dd className="font-medium text-[#1C1917]">
-                    {VISIT_CATEGORY_LABELS[createdPlan.kategori_keperluan] ||
-                      createdPlan.kategori_keperluan}
+                    {formatVisitCategory(createdPlan.kategori_keperluan)}
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
@@ -742,13 +761,39 @@ export default function RencanaKunjunganPage() {
                           {opt.label}
                         </option>
                       ))}
+                      <option value="LAINNYA">Lainnya (Sebutkan secara manual)</option>
                     </select>
+
+                    {tujuanPejabat === 'LAINNYA' && (
+                      <div className="space-y-1 pt-1">
+                        <label
+                          htmlFor="plan_tujuan_lainnya"
+                          className="block text-xs font-semibold text-[#7F1D1D]"
+                        >
+                          Tuliskan Tujuan Kunjungan Lainnya{' '}
+                          <span className="text-[#B91C1C]">*</span>
+                        </label>
+                        <input
+                          id="plan_tujuan_lainnya"
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={tujuanLainnya}
+                          onChange={(e) => setTujuanLainnya(e.target.value)}
+                          placeholder="Contoh: Tim Pokja / Panitia Seleksi / Bagian Lainnya"
+                          className="sigap-input"
+                        />
+                      </div>
+                    )}
 
                     {/* Panduan Tupoksi dengan tombol 1-klik Pilih */}
                     <TupoksiHelper
                       officials={officials}
                       selectedValue={tujuanPejabat}
-                      onSelect={setTujuanPejabat}
+                      onSelect={(val) => {
+                        setTujuanPejabat(val);
+                        setTujuanLainnya('');
+                      }}
                     />
                   </div>
 
@@ -766,28 +811,55 @@ export default function RencanaKunjunganPage() {
                       </div>
                     )}
 
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold text-[#292524]">
-                      Kategori Keperluan <span className="text-[#B91C1C]">*</span>
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {(Object.keys(VISIT_CATEGORY_LABELS) as VisitCategory[]).map(
-                        (key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => setKategoriKeperluan(key)}
-                            className={`px-3 py-2 rounded-lg text-xs font-semibold border text-left transition-colors cursor-pointer ${
-                              kategoriKeperluan === key
-                                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
-                                : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
-                            }`}
-                          >
-                            {VISIT_CATEGORY_LABELS[key]}
-                          </button>
-                        )
-                      )}
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="plan_maksud_select"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Maksud Kunjungan <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <div className="relative">
+                      <MessageSquare
+                        className="w-4 h-4 text-[#7F1D1D] absolute left-3 top-1/2 -translate-y-1/2"
+                        strokeWidth={1.75}
+                      />
+                      <select
+                        id="plan_maksud_select"
+                        required
+                        value={kategoriKeperluan}
+                        onChange={(e) => setKategoriKeperluan(e.target.value)}
+                        className="sigap-input pl-9 bg-white"
+                      >
+                        <option value="">-- Pilih --</option>
+                        {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
                     </div>
+
+                    {kategoriKeperluan === 'Lainnya' && (
+                      <div className="space-y-1 pt-1">
+                        <label
+                          htmlFor="plan_maksud_lainnya"
+                          className="block text-xs font-semibold text-[#7F1D1D]"
+                        >
+                          Tuliskan Maksud Kunjungan Lainnya{' '}
+                          <span className="text-[#B91C1C]">*</span>
+                        </label>
+                        <input
+                          id="plan_maksud_lainnya"
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={maksudLainnya}
+                          onChange={(e) => setMaksudLainnya(e.target.value)}
+                          placeholder="Tuliskan maksud kunjungan Anda..."
+                          className="sigap-input"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -795,8 +867,7 @@ export default function RencanaKunjunganPage() {
                       htmlFor="plan_topik"
                       className="block text-xs font-semibold text-[#292524]"
                     >
-                      Topik &amp; Maksud Kunjungan{' '}
-                      <span className="text-[#B91C1C]">*</span>
+                      Topik Kunjungan <span className="text-[#B91C1C]">*</span>
                     </label>
                     <textarea
                       id="plan_topik"

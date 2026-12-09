@@ -18,8 +18,8 @@ import {
 import {
   formatDurationBetween,
   formatIndonesianDateTime,
+  formatVisitCategory,
   getDriveImageUrl,
-  VISIT_CATEGORY_LABELS,
   VISIT_STATUS_META,
 } from '@/lib/formatters';
 import type { PublicTicketRecord } from '@/types/sigap';
@@ -207,10 +207,9 @@ export function DigitalVisitorPass({
               </div>
 
               <div className="space-y-0.5">
-                <dt className="text-xs text-[#78716C]">Kategori Keperluan</dt>
+                <dt className="text-xs text-[#78716C]">Maksud Kunjungan</dt>
                 <dd className="font-medium text-[#1C1917]">
-                  {VISIT_CATEGORY_LABELS[ticket.kategori_keperluan] ||
-                    ticket.kategori_keperluan}
+                  {formatVisitCategory(ticket.kategori_keperluan)}
                 </dd>
               </div>
 
