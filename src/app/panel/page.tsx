@@ -309,19 +309,25 @@ export default function InternalPanelPage() {
           </div>
         )}
 
-        {/* Kontrol Status Kehadiran Pimpinan */}
+        {/* Kontrol Status Kehadiran Pimpinan & Pejabat */}
         <div className="no-print">
           <LeaderStatusControl
             token={session.token}
             pimpinan={dashboard?.pimpinan || null}
+            officials={dashboard?.daftar_pejabat || []}
             onUpdated={(updated) => {
               setDashboard((prev) =>
                 prev
                   ? {
                       ...prev,
-                      pimpinan: updated,
+                      pimpinan:
+                        updated.id_pejabat === 'PIM-01'
+                          ? { ...prev.pimpinan, ...updated }
+                          : prev.pimpinan,
                       daftar_pejabat: prev.daftar_pejabat.map((o) =>
-                        o.id_pejabat === updated.id_pejabat ? updated : o
+                        o.id_pejabat === updated.id_pejabat
+                          ? { ...o, ...updated }
+                          : o
                       ),
                     }
                   : prev

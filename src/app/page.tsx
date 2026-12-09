@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
+import { OfficialAvatar } from '@/components/OfficialAvatar';
 import { PublicDashboardCharts } from '@/components/PublicDashboardCharts';
 import { fetchPublicStatus } from '@/lib/gas-api';
 import {
@@ -37,13 +38,6 @@ function formatTodayLabel(): string {
     month: 'short',
     year: 'numeric',
   }).format(new Date());
-}
-
-function getInitials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'PI';
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
 }
 
 const FALLBACK_STATS: PublicDashboardStats = {
@@ -301,24 +295,32 @@ export default function DashboardHomePage() {
               <div
                 className={`rounded-lg border ${pimpinanStatusMeta.bannerBorder} border-l-4 ${pimpinanStatusMeta.bannerAccent} ${pimpinanStatusMeta.bannerBg} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
               >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-heading text-base font-bold text-[#1C1917]">
-                      {pimpinan.nama_pejabat}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pimpinanStatusMeta.badgeBg} ${pimpinanStatusMeta.badgeText} ${pimpinanStatusMeta.badgeBorder}`}
-                    >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <OfficialAvatar
+                    name={pimpinan.nama_pejabat}
+                    photoUrl={pimpinan.url_foto_pejabat}
+                    driveFileId={pimpinan.drive_foto_pejabat_id}
+                    size="md"
+                  />
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-heading text-base font-bold text-[#1C1917]">
+                        {pimpinan.nama_pejabat}
+                      </span>
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${pimpinanStatusMeta.dotColor}`}
-                      />
-                      {pimpinanStatusMeta.label}
-                    </span>
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pimpinanStatusMeta.badgeBg} ${pimpinanStatusMeta.badgeText} ${pimpinanStatusMeta.badgeBorder}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${pimpinanStatusMeta.dotColor}`}
+                        />
+                        {pimpinanStatusMeta.label}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#44403C]">
+                      {pimpinan.keterangan_publik ||
+                        pimpinanStatusMeta.defaultDescription}
+                    </p>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#44403C]">
-                    {pimpinan.keterangan_publik ||
-                      pimpinanStatusMeta.defaultDescription}
-                  </p>
                 </div>
                 {pimpinan.terakhir_diperbarui && (
                   <span className="text-[11px] text-[#78716C] shrink-0">
@@ -351,9 +353,12 @@ export default function DashboardHomePage() {
                       className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-[#1C1917] text-[#FEF3C7] font-heading text-xs font-bold flex items-center justify-center shrink-0 border border-[#B45309]/50">
-                          {getInitials(off.nama_pejabat)}
-                        </div>
+                        <OfficialAvatar
+                          name={off.nama_pejabat}
+                          photoUrl={off.url_foto_pejabat}
+                          driveFileId={off.drive_foto_pejabat_id}
+                          size="sm"
+                        />
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-bold text-[#1C1917] truncate">
                             {off.nama_pejabat}
@@ -361,6 +366,11 @@ export default function DashboardHomePage() {
                           <p className="text-[11px] text-[#78716C] truncate">
                             {off.jabatan}
                           </p>
+                          {off.nip_pejabat && (
+                            <p className="text-[10px] text-[#A8A29E] truncate">
+                              NIP. {off.nip_pejabat}
+                            </p>
+                          )}
                         </div>
                       </div>
 

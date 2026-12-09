@@ -188,6 +188,11 @@ export async function manageOfficial(params: {
   jabatan?: string;
   status_kehadiran?: LeaderPresenceStatus;
   keterangan_publik?: string;
+  nip_pejabat?: string;
+  fungsi_tupoksi?: string;
+  url_foto_pejabat?: string;
+  foto_base64?: string;
+  hapus_foto?: boolean;
 }): Promise<GasEnvelope<OfficialRecord | { deleted: string }>> {
   return postGasAction('manageOfficial', params);
 }

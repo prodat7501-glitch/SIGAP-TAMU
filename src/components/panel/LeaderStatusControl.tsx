@@ -12,6 +12,7 @@ import type { LeaderPresenceStatus, OfficialRecord } from '@/types/sigap';
 interface LeaderStatusControlProps {
   token: string;
   pimpinan: OfficialRecord | null;
+  officials?: OfficialRecord[];
   onUpdated: (updated: OfficialRecord) => void;
 }
 
@@ -24,33 +25,42 @@ const STATUS_OPTIONS: LeaderPresenceStatus[] = [
 
 const QUICK_NOTES: Record<LeaderPresenceStatus, string[]> = {
   ADA_DI_KANTOR: [
-    'Pimpinan saat ini berada di kantor dan dapat menerima tamu.',
-    'Dapat ditemui di ruang pimpinan hingga pukul 15.00.',
+    'Saat ini berada di kantor dan dapat menerima tamu.',
+    'Dapat ditemui di ruang kerja hingga pukul 15.00 WITA.',
   ],
   SEDANG_RAPAT: [
-    'Pimpinan sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.',
+    'Sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.',
     'Sedang memimpin rapat internal. Tamu yang sudah terjadwal mohon menunggu di ruang lobi.',
   ],
   DINAS_LUAR: [
-    'Pimpinan sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.',
-    'Pimpinan sedang dinas luar daerah. Urusan mendesak diwakili oleh Sekretaris Instansi.',
+    'Sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.',
+    'Sedang dinas luar daerah. Urusan mendesak diwakili oleh Sekretaris.',
   ],
   TIDAK_DI_TEMPAT: [
-    'Pimpinan sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.',
-    'Pimpinan sedang melaksanakan tugas luar kantor. Silakan titipkan pesan melalui buku tamu.',
+    'Sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.',
+    'Sedang melaksanakan tugas luar kantor. Silakan titipkan pesan melalui buku tamu.',
   ],
 };
 
 export function LeaderStatusControl({
   token,
   pimpinan,
+  officials = [],
   onUpdated,
 }: LeaderStatusControlProps) {
+  const list = officials.length > 0 ? officials : pimpinan ? [pimpinan] : [];
+  const [selectedOfficialId, setSelectedOfficialId] = useState<string>(
+    pimpinan?.id_pejabat || list[0]?.id_pejabat || 'PIM-01'
+  );
+
+  const activeOfficial =
+    list.find((o) => o.id_pejabat === selectedOfficialId) || pimpinan;
+
   const [selectedStatus, setSelectedStatus] = useState<LeaderPresenceStatus>(
-    pimpinan?.status_kehadiran || 'ADA_DI_KANTOR'
+    activeOfficial?.status_kehadiran || 'ADA_DI_KANTOR'
   );
   const [note, setNote] = useState<string>(
-    pimpinan?.keterangan_publik ||
+    activeOfficial?.keterangan_publik ||
       LEADER_STATUS_META.ADA_DI_KANTOR.defaultDescription
   );
   const [saving, setSaving] = useState(false);
@@ -60,11 +70,11 @@ export function LeaderStatusControl({
   } | null>(null);
 
   useEffect(() => {
-    if (pimpinan) {
-      setSelectedStatus(pimpinan.status_kehadiran);
-      setNote(pimpinan.keterangan_publik);
+    if (activeOfficial) {
+      setSelectedStatus(activeOfficial.status_kehadiran);
+      setNote(activeOfficial.keterangan_publik);
     }
-  }, [pimpinan]);
+  }, [activeOfficial]);
 
   const handleSelectStatus = (nextStatus: LeaderPresenceStatus) => {
     setSelectedStatus(nextStatus);
@@ -78,7 +88,7 @@ export function LeaderStatusControl({
     try {
       const res = await updateLeaderStatus({
         token,
-        id_pejabat: pimpinan?.id_pejabat || 'PIM-01',
+        id_pejabat: activeOfficial?.id_pejabat || 'PIM-01',
         status_kehadiran: selectedStatus,
         keterangan_publik: note.trim(),
       });
@@ -90,7 +100,7 @@ export function LeaderStatusControl({
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal memperbarui status kehadiran pimpinan.',
+            : 'Gagal memperbarui status kehadiran pejabat.',
       });
     } finally {
       setSaving(false);
@@ -99,29 +109,56 @@ export function LeaderStatusControl({
 
   return (
     <section className="sigap-card overflow-hidden">
-      <div className="px-5 py-4 bg-[#FAF9F6] border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-5 py-4 bg-[#FAF9F6] border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-base font-bold text-[#1C1917]">
-            Pengaturan Status Kehadiran Pimpinan
+            Pengaturan Status Kehadiran Pimpinan &amp; Pejabat
           </h2>
           <p className="text-xs text-[#57534E] mt-0.5">
-            Perubahan di sini akan langsung tampil pada papan informasi tamu di halaman
-            utama tanpa membuka detail agenda internal.
+            Pilih pejabat lalu ubah status kehadirannya untuk langsung tampil pada
+            Dashboard publik.
           </p>
         </div>
 
-        {pimpinan?.terakhir_diperbarui && (
+        {activeOfficial?.terakhir_diperbarui && (
           <div className="inline-flex items-center gap-1.5 text-xs text-[#78716C]">
             <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
             <span>
-              Terakhir diubah {formatIndonesianDateTime(pimpinan.terakhir_diperbarui)} oleh{' '}
-              <strong className="text-[#292524]">{pimpinan.diperbarui_oleh}</strong>
+              Diperbarui {formatIndonesianDateTime(activeOfficial.terakhir_diperbarui)}{' '}
+              oleh <strong className="text-[#292524]">{activeOfficial.diperbarui_oleh}</strong>
             </span>
           </div>
         )}
       </div>
 
       <div className="p-5 space-y-4">
+        {/* Pilihan Pejabat yang Ingin Diubah Statusnya */}
+        {list.length > 1 && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="select_pejabat_status"
+              className="block text-xs font-semibold text-[#292524]"
+            >
+              Pejabat yang Diperbarui Statusnya
+            </label>
+            <select
+              id="select_pejabat_status"
+              value={selectedOfficialId}
+              onChange={(e) => {
+                setSelectedOfficialId(e.target.value);
+                setFeedback(null);
+              }}
+              className="sigap-input bg-white text-sm font-medium"
+            >
+              {list.map((o) => (
+                <option key={o.id_pejabat} value={o.id_pejabat}>
+                  [{o.id_pejabat}] {o.nama_pejabat} — {o.jabatan}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Pilihan Status 1-Klik */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           {STATUS_OPTIONS.map((status) => {

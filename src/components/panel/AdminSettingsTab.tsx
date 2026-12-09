@@ -1,13 +1,16 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ImagePlus,
   Loader2,
   Plus,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
+import { OfficialAvatar } from '@/components/OfficialAvatar';
 import {
   fetchUsersInternal,
   manageInternalUser,
@@ -27,6 +30,35 @@ interface AdminSettingsTabProps {
   onRefresh: () => void;
 }
 
+async function compressOfficialPortrait(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar tidak dapat dibaca.'));
+      img.onload = () => {
+        const maxDim = 400;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Gagal memproses gambar.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function AdminSettingsTab({
   token,
   currentRole,
@@ -35,7 +67,14 @@ export function AdminSettingsTab({
 }: AdminSettingsTabProps) {
   const [editId, setEditId] = useState('');
   const [namaPejabat, setNamaPejabat] = useState('');
+  const [nipPejabat, setNipPejabat] = useState('');
   const [jabatan, setJabatan] = useState('');
+  const [fungsiTupoksi, setFungsiTupoksi] = useState('');
+  const [urlFotoPejabat, setUrlFotoPejabat] = useState('');
+  const [existingDriveId, setExistingDriveId] = useState('');
+  const [fotoBase64, setFotoBase64] = useState('');
+  const [hapusFoto, setHapusFoto] = useState(false);
+
   const [savingOfficial, setSavingOfficial] = useState(false);
   const [officialMsg, setOfficialMsg] = useState<string | null>(null);
   const [officialErr, setOfficialErr] = useState<string | null>(null);
@@ -66,6 +105,53 @@ export function AdminSettingsTab({
     void loadUsers();
   }, [loadUsers]);
 
+  const resetOfficialForm = () => {
+    setEditId('');
+    setNamaPejabat('');
+    setNipPejabat('');
+    setJabatan('');
+    setFungsiTupoksi('');
+    setUrlFotoPejabat('');
+    setExistingDriveId('');
+    setFotoBase64('');
+    setHapusFoto(false);
+  };
+
+  const handleSelectEdit = (off: OfficialRecord) => {
+    setOfficialMsg(null);
+    setOfficialErr(null);
+    setEditId(off.id_pejabat);
+    setNamaPejabat(off.nama_pejabat || '');
+    setNipPejabat(off.nip_pejabat || '');
+    setJabatan(off.jabatan || '');
+    setFungsiTupoksi(off.fungsi_tupoksi || '');
+    setUrlFotoPejabat(off.url_foto_pejabat || '');
+    setExistingDriveId(off.drive_foto_pejabat_id || '');
+    setFotoBase64('');
+    setHapusFoto(false);
+  };
+
+  const handlePortraitPick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setOfficialErr(null);
+
+    if (!file.type.startsWith('image/')) {
+      setOfficialErr('Mohon pilih berkas foto berformat JPG, PNG, atau WEBP.');
+      return;
+    }
+
+    try {
+      const compressed = await compressOfficialPortrait(file);
+      setFotoBase64(compressed);
+      setHapusFoto(false);
+    } catch (err) {
+      setOfficialErr(
+        err instanceof Error ? err.message : 'Gagal memproses berkas foto.'
+      );
+    }
+  };
+
   const handleSaveOfficial = async (e: FormEvent) => {
     e.preventDefault();
     setSavingOfficial(true);
@@ -77,12 +163,17 @@ export function AdminSettingsTab({
         mode: 'upsert',
         id_pejabat: editId || undefined,
         nama_pejabat: namaPejabat.trim(),
+        nip_pejabat: nipPejabat.trim(),
         jabatan: jabatan.trim(),
+        fungsi_tupoksi: fungsiTupoksi.trim(),
+        url_foto_pejabat: fotoBase64 ? '' : urlFotoPejabat.trim(),
+        foto_base64: fotoBase64 || undefined,
+        hapus_foto: hapusFoto,
       });
-      setEditId('');
-      setNamaPejabat('');
-      setJabatan('');
-      setOfficialMsg('Daftar pejabat tujuan berhasil diperbarui.');
+      resetOfficialForm();
+      setOfficialMsg(
+        'Identitas, Tupoksi, dan foto pejabat berhasil disimpan ke database.'
+      );
       onRefresh();
     } catch (err) {
       setOfficialErr(
@@ -102,6 +193,7 @@ export function AdminSettingsTab({
         mode: 'delete',
         id_pejabat: idPejabat,
       });
+      if (editId === idPejabat) resetOfficialForm();
       setOfficialMsg(`Data pejabat ${idPejabat} berhasil dihapus.`);
       onRefresh();
     } catch (err) {
@@ -139,53 +231,72 @@ export function AdminSettingsTab({
 
   return (
     <div className="space-y-6">
-      {/* Kelola Daftar Pejabat / Bidang Tujuan */}
-      <section className="sigap-card p-5 space-y-4">
+      {/* Kelola Identitas, NIP, Jabatan/Bagian, Tupoksi & Foto Pejabat */}
+      <section className="sigap-card p-5 space-y-5">
         <div>
           <h2 className="font-heading text-base font-bold text-[#1C1917]">
-            Kelola Daftar Pejabat &amp; Bidang Tujuan Kunjungan
+            Kelola Identitas, Tugas &amp; Fungsi, serta Foto Pejabat / Bagian
           </h2>
           <p className="text-xs text-[#57534E] mt-0.5">
-            Daftar di bawah ini muncul pada pilihan &ldquo;Tujuan Kunjungan&rdquo; di
-            formulir buku tamu serta menu pengalihan disposisi.
+            Data yang disimpan di sini tampil di papan <strong>Kehadiran Pimpinan</strong>{' '}
+            pada Dashboard, dropdown <strong>Tujuan Kunjungan</strong>, serta panduan{' '}
+            <strong>Tugas &amp; Fungsi (Tupoksi)</strong>. Foto pejabat diunggah otomatis
+            ke folder Google Drive <code>SIGAP_TAMU_FOTO_PEJABAT</code>.
           </p>
         </div>
 
+        {/* Daftar Pejabat Terdaftar */}
         <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg overflow-hidden">
           {officials.map((off) => (
             <div
               key={off.id_pejabat}
-              className="p-3.5 bg-white flex flex-wrap items-center justify-between gap-3"
+              className="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#FAF9F6] border border-[#E7E5E4] text-[#7F1D1D]">
-                    {off.id_pejabat}
-                  </span>
-                  <span className="text-sm font-semibold text-[#1C1917]">
-                    {off.nama_pejabat}
-                  </span>
+              <div className="flex items-start gap-3.5 min-w-0">
+                <OfficialAvatar
+                  name={off.nama_pejabat}
+                  photoUrl={off.url_foto_pejabat}
+                  driveFileId={off.drive_foto_pejabat_id}
+                  size="md"
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#FAF9F6] border border-[#E7E5E4] text-[#7F1D1D]">
+                      {off.id_pejabat}
+                    </span>
+                    <span className="text-sm font-bold text-[#1C1917]">
+                      {off.nama_pejabat}
+                    </span>
+                    {off.nip_pejabat && (
+                      <span className="text-[11px] text-[#78716C]">
+                        NIP. {off.nip_pejabat}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-semibold text-[#7F1D1D]">
+                    {off.jabatan}
+                  </p>
+                  {off.fungsi_tupoksi && (
+                    <p className="text-xs text-[#57534E] leading-relaxed">
+                      {off.fungsi_tupoksi}
+                    </p>
+                  )}
                 </div>
-                <p className="text-xs text-[#57534E] mt-0.5">{off.jabatan}</p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditId(off.id_pejabat);
-                    setNamaPejabat(off.nama_pejabat);
-                    setJabatan(off.jabatan);
-                  }}
-                  className="sigap-btn-secondary text-xs py-1 px-2.5"
+                  onClick={() => handleSelectEdit(off)}
+                  className="sigap-btn-secondary text-xs py-1.5 px-3"
                 >
-                  Ubah
+                  Ubah Profil &amp; Foto
                 </button>
                 {off.id_pejabat.toUpperCase() !== 'PIM-01' && (
                   <button
                     type="button"
                     onClick={() => void handleDeleteOfficial(off.id_pejabat)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Hapus</span>
@@ -196,49 +307,157 @@ export function AdminSettingsTab({
           ))}
         </div>
 
+        {/* Formulir Tambah / Ubah Pejabat */}
         <form
           onSubmit={handleSaveOfficial}
-          className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 space-y-3"
+          className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 sm:p-5 space-y-4"
         >
-          <p className="text-xs font-bold text-[#1C1917]">
-            {editId ? `Ubah Data Pejabat (${editId})` : 'Tambah Pejabat / Bidang Baru'}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input
-              type="text"
-              required
-              value={namaPejabat}
-              onChange={(e) => setNamaPejabat(e.target.value)}
-              placeholder="Nama Pejabat / Gelar (contoh: Dr. H. Ahmad Fauzi, M.Si.)"
-              className="sigap-input text-xs"
-            />
-            <input
-              type="text"
-              required
-              value={jabatan}
-              onChange={(e) => setJabatan(e.target.value)}
-              placeholder="Jabatan / Bidang (contoh: Kepala Bidang Perencanaan)"
-              className="sigap-input text-xs"
-            />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[#1C1917]">
+              {editId
+                ? `Ubah Identitas & Foto Pejabat (${editId})`
+                : 'Tambah Pejabat / Bagian Tujuan Kunjungan Baru'}
+            </p>
+            {editId && (
+              <button
+                type="button"
+                onClick={resetOfficialForm}
+                className="text-xs font-semibold text-[#7F1D1D] hover:underline cursor-pointer"
+              >
+                + Tambah Baru Saja
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-5 items-start">
+            {/* Unggah Foto Pejabat */}
+            <div className="flex flex-col items-center gap-2.5 p-3 rounded-lg bg-white border border-[#E7E5E4]">
+              {fotoBase64 ? (
+                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-[#7F1D1D]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={fotoBase64}
+                    alt="Pratinjau foto pejabat"
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+              ) : !hapusFoto && (existingDriveId || urlFotoPejabat) ? (
+                <OfficialAvatar
+                  name={namaPejabat || 'Pejabat'}
+                  photoUrl={urlFotoPejabat}
+                  driveFileId={existingDriveId}
+                  size="lg"
+                />
+              ) : (
+                <OfficialAvatar name={namaPejabat || 'Pejabat'} size="lg" />
+              )}
+
+              <label className="sigap-btn-secondary text-[11px] py-1.5 px-2.5 w-full text-center cursor-pointer">
+                <ImagePlus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Pilih Foto</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => void handlePortraitPick(e)}
+                  className="hidden"
+                />
+              </label>
+
+              {(fotoBase64 || (!hapusFoto && (existingDriveId || urlFotoPejabat))) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFotoBase64('');
+                    setUrlFotoPejabat('');
+                    setExistingDriveId('');
+                    setHapusFoto(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#B91C1C] hover:underline cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Hapus Foto</span>
+                </button>
+              )}
+              <p className="text-[10px] text-center text-[#78716C] leading-tight">
+                JPG/PNG (otomatis dikompres)
+              </p>
+            </div>
+
+            {/* Field Identitas & Tupoksi */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#292524]">
+                    Nama Lengkap &amp; Gelar <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={namaPejabat}
+                    onChange={(e) => setNamaPejabat(e.target.value)}
+                    placeholder="Contoh: Roy Hamrain, S.Pd."
+                    className="sigap-input text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#292524]">
+                    NIP <span className="text-[#78716C] font-normal">(Opsional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={nipPejabat}
+                    onChange={(e) => setNipPejabat(e.target.value)}
+                    placeholder="Contoh: 19800101 200501 1 001"
+                    className="sigap-input text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#292524]">
+                  Jabatan / Divisi / Bagian (Tujuan Kunjungan){' '}
+                  <span className="text-[#B91C1C]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={jabatan}
+                  onChange={(e) => setJabatan(e.target.value)}
+                  placeholder="Contoh: Ketua KPU / Divisi Perencanaan, Data dan Informasi / Kasubbag Umum & Logistik"
+                  className="sigap-input text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#292524]">
+                  Tugas &amp; Fungsi (Tupoksi) Pejabat / Bagian
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={fungsiTupoksi}
+                  onChange={(e) => setFungsiTupoksi(e.target.value)}
+                  placeholder="Tuliskan uraian singkat tugas dan layanan yang ditangani (akan tampil pada panduan 'Bingung memilih tujuan?' di formulir tamu)..."
+                  className="sigap-input text-xs resize-y"
+                />
+              </div>
+            </div>
           </div>
 
           {officialMsg && (
-            <p className="text-xs text-[#15803D] inline-flex items-center gap-1.5">
+            <p className="text-xs text-[#15803D] inline-flex items-center gap-1.5 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>{officialMsg}</span>
             </p>
           )}
           {officialErr && <p className="text-xs text-[#B91C1C]">{officialErr}</p>}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E7E5E4]">
             {editId && (
               <button
                 type="button"
-                onClick={() => {
-                  setEditId('');
-                  setNamaPejabat('');
-                  setJabatan('');
-                }}
+                onClick={resetOfficialForm}
                 className="sigap-btn-secondary text-xs py-1.5 px-3"
               >
                 Batal Ubah
@@ -247,14 +466,20 @@ export function AdminSettingsTab({
             <button
               type="submit"
               disabled={savingOfficial}
-              className="sigap-btn-primary text-xs py-1.5 px-3.5"
+              className="sigap-btn-primary text-xs py-2 px-4"
             >
               {savingOfficial ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
-              <span>{editId ? 'Simpan Perubahan' : 'Tambah Pejabat'}</span>
+              <span>
+                {savingOfficial
+                  ? 'Menyimpan Data & Foto...'
+                  : editId
+                    ? 'Simpan Perubahan Pejabat'
+                    : 'Simpan Pejabat Baru'}
+              </span>
             </button>
           </div>
         </form>

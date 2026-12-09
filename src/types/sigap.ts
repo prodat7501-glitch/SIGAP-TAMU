@@ -40,6 +40,10 @@ export interface OfficialRecord {
   keterangan_publik: string;
   terakhir_diperbarui: string;
   diperbarui_oleh: string;
+  nip_pejabat?: string;
+  fungsi_tupoksi?: string;
+  url_foto_pejabat?: string;
+  drive_foto_pejabat_id?: string;
 }
 
 export interface PublicDashboardStats {

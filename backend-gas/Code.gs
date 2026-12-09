@@ -49,7 +49,11 @@ var HEADERS = {
     'status_kehadiran',
     'keterangan_publik',
     'terakhir_diperbarui',
-    'diperbarui_oleh'
+    'diperbarui_oleh',
+    'nip_pejabat',
+    'fungsi_tupoksi',
+    'url_foto_pejabat',
+    'drive_foto_pejabat_id'
   ],
   DATA_TAMU: [
     'kode_tiket',
@@ -185,11 +189,15 @@ function initDatabase() {
       [
         'PIM-01',
         'Pimpinan Instansi',
-        'Kepala Kantor / Pimpinan Instansi',
+        'Ketua / Pimpinan Instansi',
         'ADA_DI_KANTOR',
         'Pimpinan saat ini berada di kantor dan dapat menerima tamu.',
         nowIso,
-        'Sistem'
+        'Sistem',
+        '',
+        'Memimpin kebijakan kelembagaan, koordinasi strategis, dan audiensi pimpinan.',
+        '',
+        ''
       ],
       [
         'SEK-01',
@@ -198,25 +206,37 @@ function initDatabase() {
         'ADA_DI_KANTOR',
         'Tersedia untuk koordinasi, disposisi surat, dan penyampaian berkas pimpinan.',
         nowIso,
-        'Sistem'
+        'Sistem',
+        '',
+        'Mengelola administrasi kesekretariatan, protokol, disposisi surat, dan koordinasi antar bagian.',
+        '',
+        ''
       ],
       [
         'BID-01',
         'Kepala Bagian Umum',
-        'Bagian Umum, Keuangan & Tata Usaha',
+        'Bagian Umum, Keuangan & Logistik',
         'ADA_DI_KANTOR',
         'Menerima kunjungan administrasi umum, logistik, dan urusan kepegawaian.',
         nowIso,
-        'Sistem'
+        'Sistem',
+        '',
+        'Menangani urusan rumah tangga kantor, tata usaha, logistik, keuangan, dan kepegawaian.',
+        '',
+        ''
       ],
       [
         'BID-02',
         'Kepala Bidang Pelayanan',
-        'Bidang Pelayanan, Data & Informasi Publik',
+        'Bidang Teknis, Data & Informasi Publik',
         'ADA_DI_KANTOR',
         'Tersedia untuk konsultasi, permintaan data, dan layanan informasi masyarakat.',
         nowIso,
-        'Sistem'
+        'Sistem',
+        '',
+        'Melayani konsultasi teknis, permintaan data, PPID, dan informasi publik kepada masyarakat.',
+        '',
+        ''
       ]
     ]);
   }
@@ -263,6 +283,17 @@ function ensureSheet_(ss, name, headers, createdList) {
       .setBackground('#7F1D1D')
       .setFontColor('#FFFFFF');
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < headers.length) {
+    // Tambahkan kolom header baru secara aman tanpa mengganggu data lama
+    var existingCols = sheet.getLastColumn();
+    var missingHeaders = headers.slice(existingCols);
+    if (missingHeaders.length > 0) {
+      sheet.getRange(1, existingCols + 1, 1, missingHeaders.length).setValues([missingHeaders]);
+      sheet.getRange(1, existingCols + 1, 1, missingHeaders.length)
+        .setFontWeight('bold')
+        .setBackground('#7F1D1D')
+        .setFontColor('#FFFFFF');
+    }
   }
   return sheet;
 }
@@ -1432,6 +1463,11 @@ function handleManageOfficial_(payload, currentUser) {
   var jabatan = cleanText_(payload.jabatan, 120);
   var statusKehadiran = String(payload.status_kehadiran || 'ADA_DI_KANTOR').toUpperCase();
   var keteranganPublik = cleanText_(payload.keterangan_publik, 300);
+  var nipPejabat = cleanText_(payload.nip_pejabat, 40);
+  var fungsiTupoksi = cleanText_(payload.fungsi_tupoksi, 500);
+  var urlFotoManual = cleanText_(payload.url_foto_pejabat, 400);
+  var fotoBase64 = String(payload.foto_base64 || '').trim();
+  var hapusFoto = payload.hapus_foto === true;
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(CONFIG.SHEETS.STATUS_PIMPINAN);
@@ -1454,7 +1490,7 @@ function handleManageOfficial_(payload, currentUser) {
   }
 
   if (!namaPejabat || !jabatan) {
-    throw new Error('Nama pejabat dan jabatan wajib diisi.');
+    throw new Error('Nama pejabat dan jabatan/bagian wajib diisi.');
   }
   if (VALID_LEADER_STATUS.indexOf(statusKehadiran) === -1) {
     statusKehadiran = 'ADA_DI_KANTOR';
@@ -1463,52 +1499,129 @@ function handleManageOfficial_(payload, currentUser) {
     keteranganPublik = getDefaultLeaderNote_(statusKehadiran);
   }
 
+  var targetId = idPejabat || ('BID-' + String(data.length).padStart(2, '0'));
+  var uploadedPhoto = null;
+  if (fotoBase64) {
+    uploadedPhoto = saveOfficialPhotoToDrive_(fotoBase64, targetId, namaPejabat);
+  }
+
   if (idPejabat) {
     for (var r = 1; r < data.length; r++) {
       if (String(data[r][0]).trim().toUpperCase() === idPejabat) {
-        sheet.getRange(r + 1, 1, 1, 7).setValues([[
+        var prevStatus = String(data[r][3] || statusKehadiran);
+        var prevKet = String(data[r][4] || keteranganPublik);
+        var prevUrlFoto = String(data[r][9] || '');
+        var prevDriveId = String(data[r][10] || '');
+
+        var finalStatus = payload.status_kehadiran ? statusKehadiran : prevStatus;
+        var finalKet = payload.keterangan_publik !== undefined && payload.keterangan_publik !== '' ? keteranganPublik : prevKet;
+        var finalUrlFoto = hapusFoto
+          ? ''
+          : uploadedPhoto
+            ? uploadedPhoto.url
+            : urlFotoManual || prevUrlFoto;
+        var finalDriveId = hapusFoto
+          ? ''
+          : uploadedPhoto
+            ? uploadedPhoto.fileId
+            : urlFotoManual
+              ? ''
+              : prevDriveId;
+
+        sheet.getRange(r + 1, 1, 1, 11).setValues([[
           idPejabat,
           namaPejabat,
           jabatan,
-          statusKehadiran,
-          keteranganPublik,
+          finalStatus,
+          finalKet,
           nowIso,
-          updatedBy
+          updatedBy,
+          nipPejabat,
+          fungsiTupoksi,
+          finalUrlFoto,
+          finalDriveId
         ]]);
         SpreadsheetApp.flush();
         return {
           id_pejabat: idPejabat,
           nama_pejabat: namaPejabat,
           jabatan: jabatan,
-          status_kehadiran: statusKehadiran,
-          keterangan_publik: keteranganPublik,
+          status_kehadiran: finalStatus,
+          keterangan_publik: finalKet,
           terakhir_diperbarui: nowIso,
-          diperbarui_oleh: updatedBy
+          diperbarui_oleh: updatedBy,
+          nip_pejabat: nipPejabat,
+          fungsi_tupoksi: fungsiTupoksi,
+          url_foto_pejabat: finalUrlFoto,
+          drive_foto_pejabat_id: finalDriveId
         };
       }
     }
   }
 
-  var newId = idPejabat || ('BID-' + String(data.length).padStart(2, '0'));
+  var finalNewUrl = uploadedPhoto ? uploadedPhoto.url : urlFotoManual;
+  var finalNewDriveId = uploadedPhoto ? uploadedPhoto.fileId : '';
+
   sheet.appendRow([
-    newId,
+    targetId,
     namaPejabat,
     jabatan,
     statusKehadiran,
     keteranganPublik,
     nowIso,
-    updatedBy
+    updatedBy,
+    nipPejabat,
+    fungsiTupoksi,
+    finalNewUrl,
+    finalNewDriveId
   ]);
   SpreadsheetApp.flush();
 
   return {
-    id_pejabat: newId,
+    id_pejabat: targetId,
     nama_pejabat: namaPejabat,
     jabatan: jabatan,
     status_kehadiran: statusKehadiran,
     keterangan_publik: keteranganPublik,
     terakhir_diperbarui: nowIso,
-    diperbarui_oleh: updatedBy
+    diperbarui_oleh: updatedBy,
+    nip_pejabat: nipPejabat,
+    fungsi_tupoksi: fungsiTupoksi,
+    url_foto_pejabat: finalNewUrl,
+    drive_foto_pejabat_id: finalNewDriveId
+  };
+}
+
+function saveOfficialPhotoToDrive_(fotoBase64, idPejabat, namaPejabat) {
+  var rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
+  var folderName = 'SIGAP_TAMU_FOTO_PEJABAT';
+  var existing = rootFolder.getFoldersByName(folderName);
+  var targetFolder = existing.hasNext() ? existing.next() : rootFolder.createFolder(folderName);
+
+  var cleanedBase64 = fotoBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+  var bytes = Utilities.base64Decode(cleanedBase64);
+  var slug = String(namaPejabat || 'PEJABAT')
+    .replace(/[^a-zA-Z0-9]/g, '_')
+    .toUpperCase()
+    .slice(0, 24);
+  var fileName = 'PEJABAT_' + idPejabat + '_' + slug + '_' + new Date().getTime() + '.jpg';
+  var blob = Utilities.newBlob(bytes, 'image/jpeg', fileName);
+  var file = targetFolder.createFile(blob);
+
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e1) {
+    try {
+      file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e2) {
+      Logger.log('Peringatan setSharing foto pejabat dilewati: ' + formatErrorMessage_(e2));
+    }
+  }
+
+  var fileId = file.getId();
+  return {
+    fileId: fileId,
+    url: 'https://drive.google.com/uc?export=view&id=' + fileId
   };
 }
 
