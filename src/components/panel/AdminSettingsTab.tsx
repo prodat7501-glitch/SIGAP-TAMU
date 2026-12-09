@@ -82,9 +82,12 @@ export function AdminSettingsTab({
 
   const [users, setUsers] = useState<InternalUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [editUserId, setEditUserId] = useState('');
   const [namaPetugas, setNamaPetugas] = useState('');
-  const [rolePetugas, setRolePetugas] = useState<InternalRole>('RESEPSIONIS');
+  const [rolePetugas, setRolePetugas] = useState<InternalRole>('PIMPINAN');
+  const [tautanPejabatId, setTautanPejabatId] = useState('');
   const [pinPetugas, setPinPetugas] = useState('');
+  const [statusAktifUser, setStatusAktifUser] = useState(true);
   const [savingUser, setSavingUser] = useState(false);
   const [userMsg, setUserMsg] = useState<string | null>(null);
   const [userErr, setUserErr] = useState<string | null>(null);
@@ -206,7 +209,27 @@ export function AdminSettingsTab({
     }
   };
 
-  const handleAddUser = async (e: FormEvent) => {
+  const resetUserForm = () => {
+    setEditUserId('');
+    setNamaPetugas('');
+    setRolePetugas('PIMPINAN');
+    setTautanPejabatId('');
+    setPinPetugas('');
+    setStatusAktifUser(true);
+  };
+
+  const handleEditUser = (u: InternalUser) => {
+    setUserMsg(null);
+    setUserErr(null);
+    setEditUserId(u.user_id);
+    setNamaPetugas(u.nama_petugas);
+    setRolePetugas(u.role);
+    setTautanPejabatId(u.id_pejabat || '');
+    setPinPetugas('');
+    setStatusAktifUser(u.status_aktif !== false);
+  };
+
+  const handleSaveUser = async (e: FormEvent) => {
     e.preventDefault();
     setSavingUser(true);
     setUserMsg(null);
@@ -214,14 +237,22 @@ export function AdminSettingsTab({
     try {
       await manageInternalUser({
         token,
+        user_id: editUserId || undefined,
         nama_petugas: namaPetugas.trim(),
         role: rolePetugas,
-        pin_akses: pinPetugas.trim(),
-        status_aktif: true,
+        pin_akses: pinPetugas.trim() || undefined,
+        status_aktif: statusAktifUser,
+        id_pejabat:
+          rolePetugas === 'PIMPINAN' || rolePetugas === 'PEJABAT'
+            ? tautanPejabatId
+            : '',
       });
-      setNamaPetugas('');
-      setPinPetugas('');
-      setUserMsg('Akun petugas internal berhasil ditambahkan.');
+      setUserMsg(
+        editUserId
+          ? `Akun ${editUserId} berhasil diperbarui.`
+          : 'Akun petugas/pejabat baru berhasil ditambahkan.'
+      );
+      resetUserForm();
       void loadUsers();
     } catch (err) {
       setUserErr(
@@ -230,6 +261,23 @@ export function AdminSettingsTab({
     } finally {
       setSavingUser(false);
     }
+  };
+
+  const getOfficialNameById = (id?: string) => {
+    if (!id) return '';
+    const match = officials.find(
+      (o) => o.id_pejabat.toUpperCase() === id.toUpperCase()
+    );
+    return match ? `${match.nama_pejabat} (${match.id_pejabat})` : id;
+  };
+
+  const getUserScopeBadge = (u: InternalUser) => {
+    if (u.role === 'SUPER_ADMIN') return 'Semua Tamu + Kelola Sistem';
+    if (u.role === 'RESEPSIONIS') return 'Semua Tamu + Arahkan Tujuan';
+    if (u.role === 'SEKRETARIS') return 'Hanya Semua Tamu Pimpinan';
+    if (u.id_pejabat) return `Khusus Tamu: ${getOfficialNameById(u.id_pejabat)}`;
+    if (u.role === 'PIMPINAN') return `Khusus Tamu: ${getOfficialNameById('PIM-01')}`;
+    return 'Belum Ditautkan ke Pejabat';
   };
 
   return (
@@ -516,15 +564,17 @@ export function AdminSettingsTab({
         </form>
       </section>
 
-      {/* Kelola Akun Internal (Khusus Super Admin) */}
+      {/* Kelola Akun Internal & Tautan Pejabat (Khusus Super Admin) */}
       {currentRole === 'SUPER_ADMIN' && (
         <section className="sigap-card p-5 space-y-4">
           <div>
             <h2 className="font-heading text-base font-bold text-[#1C1917]">
-              Kelola Akun &amp; PIN Petugas Internal
+              Kelola Akun, PIN &amp; Hak Akses Masing-Masing Pejabat
             </h2>
             <p className="text-xs text-[#57534E] mt-0.5">
-              PIN disimpan dalam bentuk hash SHA-256 pada sheet USERS_INTERNAL.
+              Buat PIN tersendiri untuk setiap Pimpinan/Pejabat lalu tautkan ke nama
+              pejabatnya agar yang bersangkutan <strong>hanya melihat tamu yang berkunjung kepadanya</strong>.
+              PIN disimpan dalam bentuk hash SHA-256 pada sheet <code>USERS_INTERNAL</code>.
             </p>
           </div>
 
@@ -535,78 +585,208 @@ export function AdminSettingsTab({
               {users.map((u) => (
                 <div
                   key={u.user_id}
-                  className="p-3 bg-white flex items-center justify-between gap-3 text-xs"
+                  className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
                 >
-                  <div>
-                    <span className="font-bold text-[#7F1D1D] mr-2">
-                      {u.user_id}
-                    </span>
-                    <span className="font-semibold text-[#1C1917]">
-                      {u.nama_petugas}
-                    </span>
-                    <span className="ml-2 px-2 py-0.5 rounded bg-[#FAF9F6] border border-[#E7E5E4] text-[#57534E]">
-                      {ROLE_LABELS[u.role] || u.role}
-                    </span>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-[#7F1D1D]">
+                        {u.user_id}
+                      </span>
+                      <span className="font-bold text-[#1C1917]">
+                        {u.nama_petugas}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#FAF9F6] border border-[#E7E5E4] text-[#44403C] font-semibold">
+                        {ROLE_LABELS[u.role] || u.role}
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          u.status_aktif ? 'text-[#15803D]' : 'text-[#78716C]'
+                        }`}
+                      >
+                        • {u.status_aktif ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#57534E]">
+                      Cakupan Akses:{' '}
+                      <strong className="text-[#292524]">
+                        {getUserScopeBadge(u)}
+                      </strong>
+                    </p>
                   </div>
-                  <span
-                    className={`font-semibold ${
-                      u.status_aktif ? 'text-[#15803D]' : 'text-[#78716C]'
-                    }`}
+
+                  <button
+                    type="button"
+                    onClick={() => handleEditUser(u)}
+                    className="sigap-btn-secondary text-xs py-1.5 px-3 self-start sm:self-center shrink-0"
                   >
-                    {u.status_aktif ? 'Aktif' : 'Nonaktif'}
-                  </span>
+                    Ubah Akun / PIN
+                  </button>
                 </div>
               ))}
             </div>
           )}
 
           <form
-            onSubmit={handleAddUser}
-            className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 space-y-3"
+            onSubmit={handleSaveUser}
+            className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 space-y-3.5"
           >
-            <p className="text-xs font-bold text-[#1C1917]">
-              Tambah Akun Petugas Baru
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                required
-                value={namaPetugas}
-                onChange={(e) => setNamaPetugas(e.target.value)}
-                placeholder="Nama Petugas"
-                className="sigap-input text-xs"
-              />
-              <select
-                value={rolePetugas}
-                onChange={(e) => setRolePetugas(e.target.value as InternalRole)}
-                className="sigap-input text-xs bg-white"
-              >
-                <option value="RESEPSIONIS">Resepsionis / Meja Depan</option>
-                <option value="SEKRETARIS">Sekretaris / Ajudan</option>
-                <option value="PIMPINAN">Pimpinan Instansi</option>
-                <option value="SUPER_ADMIN">Super Admin</option>
-              </select>
-              <input
-                type="password"
-                required
-                minLength={6}
-                maxLength={12}
-                value={pinPetugas}
-                onChange={(e) => setPinPetugas(e.target.value)}
-                placeholder="PIN Akses (min. 6 digit)"
-                className="sigap-input text-xs"
-              />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#1C1917]">
+                {editUserId
+                  ? `Ubah Akun Internal (${editUserId})`
+                  : 'Tambah Akun & PIN Pejabat / Petugas Baru'}
+              </p>
+              {editUserId && (
+                <button
+                  type="button"
+                  onClick={resetUserForm}
+                  className="text-xs font-semibold text-[#7F1D1D] hover:underline cursor-pointer"
+                >
+                  + Buat Akun Baru Saja
+                </button>
+              )}
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  Peran / Hak Akses <span className="text-[#B91C1C]">*</span>
+                </label>
+                <select
+                  value={rolePetugas}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as InternalRole;
+                    setRolePetugas(nextRole);
+                    if (
+                      nextRole !== 'PIMPINAN' &&
+                      nextRole !== 'PEJABAT'
+                    ) {
+                      setTautanPejabatId('');
+                    }
+                  }}
+                  className="sigap-input text-xs bg-white"
+                >
+                  <option value="PIMPINAN">
+                    Pimpinan / Komisioner (Hanya tamu sendiri)
+                  </option>
+                  <option value="PEJABAT">
+                    Pejabat / Kasubbag / Bendahara (Hanya tamu sendiri)
+                  </option>
+                  <option value="SEKRETARIS">
+                    Sekretaris (Hanya semua tamu jajaran Pimpinan)
+                  </option>
+                  <option value="RESEPSIONIS">
+                    Front Office / Resepsionis (Semua tamu &amp; arahkan tujuan)
+                  </option>
+                  <option value="SUPER_ADMIN">
+                    Super Admin (Akses penuh sistem)
+                  </option>
+                </select>
+              </div>
+
+              {(rolePetugas === 'PIMPINAN' || rolePetugas === 'PEJABAT') && (
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#7F1D1D]">
+                    Tautkan ke Pejabat Tujuan{' '}
+                    <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <select
+                    required
+                    value={tautanPejabatId}
+                    onChange={(e) => {
+                      const pickedId = e.target.value;
+                      setTautanPejabatId(pickedId);
+                      const foundOff = officials.find(
+                        (o) => o.id_pejabat === pickedId
+                      );
+                      if (foundOff && !editUserId) {
+                        setNamaPetugas(foundOff.nama_pejabat);
+                      }
+                    }}
+                    className="sigap-input text-xs bg-white"
+                  >
+                    <option value="">-- Pilih Pejabat yang Ditautkan --</option>
+                    {officials.map((o) => (
+                      <option key={o.id_pejabat} value={o.id_pejabat}>
+                        [{o.id_pejabat}] {o.nama_pejabat} — {o.jabatan}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  Nama Akun / Petugas <span className="text-[#B91C1C]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={namaPetugas}
+                  onChange={(e) => setNamaPetugas(e.target.value)}
+                  placeholder="Contoh: WINDARTO M. BAHUA / Front Office 1"
+                  className="sigap-input text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  PIN Akses (Min. 6 Digit){' '}
+                  {editUserId ? (
+                    <span className="text-[#78716C] font-normal">
+                      (Kosongkan jika tidak ganti PIN)
+                    </span>
+                  ) : (
+                    <span className="text-[#B91C1C]">*</span>
+                  )}
+                </label>
+                <input
+                  type="password"
+                  required={!editUserId}
+                  minLength={editUserId && !pinPetugas ? undefined : 6}
+                  maxLength={12}
+                  value={pinPetugas}
+                  onChange={(e) => setPinPetugas(e.target.value)}
+                  placeholder={
+                    editUserId
+                      ? 'Biarkan kosong untuk PIN lama'
+                      : 'Contoh: 556677'
+                  }
+                  className="sigap-input text-xs"
+                />
+              </div>
+            </div>
+
+            {editUserId && (
+              <label className="inline-flex items-center gap-2 text-xs text-[#292524] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={statusAktifUser}
+                  onChange={(e) => setStatusAktifUser(e.target.checked)}
+                  className="accent-[#7F1D1D]"
+                />
+                <span>Akun Aktif (dapat digunakan untuk masuk ke Panel Internal)</span>
+              </label>
+            )}
+
             {userMsg && (
-              <p className="text-xs text-[#15803D] inline-flex items-center gap-1.5">
+              <p className="text-xs text-[#15803D] inline-flex items-center gap-1.5 font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                 <span>{userMsg}</span>
               </p>
             )}
             {userErr && <p className="text-xs text-[#B91C1C]">{userErr}</p>}
 
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {editUserId && (
+                <button
+                  type="button"
+                  onClick={resetUserForm}
+                  className="sigap-btn-secondary text-xs py-1.5 px-3"
+                >
+                  Batal
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={savingUser}
@@ -617,7 +797,9 @@ export function AdminSettingsTab({
                 ) : (
                   <UserPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
                 )}
-                <span>Simpan Akun Baru</span>
+                <span>
+                  {editUserId ? 'Simpan Perubahan Akun' : 'Simpan Akun Baru'}
+                </span>
               </button>
             </div>
           </form>

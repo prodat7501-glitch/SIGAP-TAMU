@@ -23,6 +23,7 @@ interface LeaderStatusControlProps {
   token: string;
   pimpinan: OfficialRecord | null;
   officials?: OfficialRecord[];
+  canToggleDashboard?: boolean;
   onUpdated: (updated: OfficialRecord) => void;
 }
 
@@ -75,6 +76,7 @@ export function LeaderStatusControl({
   token,
   pimpinan,
   officials = [],
+  canToggleDashboard = true,
   onUpdated,
 }: LeaderStatusControlProps) {
   const list = officials.length > 0 ? officials : pimpinan ? [pimpinan] : [];
@@ -188,25 +190,30 @@ export function LeaderStatusControl({
       <div className="px-5 py-4 bg-[#FAF9F6] border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-base font-bold text-[#1C1917]">
-            Status Kehadiran Masing-Masing Pejabat
+            {list.length === 1
+              ? 'Status Kehadiran Anda Saat Ini'
+              : 'Status Kehadiran Masing-Masing Pejabat'}
           </h2>
           <p className="text-xs text-[#57534E] mt-0.5">
-            Klik langsung status kehadiran pada baris masing-masing pejabat. Perubahan
-            langsung tampil secara real-time di Dashboard publik.
+            {list.length === 1
+              ? 'Klik langsung status kehadiran Anda. Perubahan langsung tampil secara real-time di Dashboard publik.'
+              : 'Klik langsung status kehadiran pada baris masing-masing pejabat. Perubahan langsung tampil secara real-time di Dashboard publik.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-white text-[#44403C] border border-[#D6D3D1]">
-            <Eye className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
-            <span>
-              Tampil di Dashboard: {visibleOnDashboardList.length}/{list.length}
+          {canToggleDashboard && list.length > 1 && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-white text-[#44403C] border border-[#D6D3D1]">
+              <Eye className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
+              <span>
+                Tampil di Dashboard: {visibleOnDashboardList.length}/{list.length}
+              </span>
             </span>
-          </span>
+          )}
           <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
             <span className="w-2 h-2 rounded-full bg-[#15803D]" />
             <span>
-              {presentCount}/{visibleOnDashboardList.length} Ada
+              {presentCount}/{visibleOnDashboardList.length || list.length} Ada
             </span>
           </span>
         </div>
@@ -312,29 +319,31 @@ export function LeaderStatusControl({
                       );
                     })}
 
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => void handleToggleDashboard(off)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
-                        off.tampil_dashboard !== false
-                          ? 'bg-[#FDF2F2] text-[#7F1D1D] border-[#F8D7DA] hover:bg-[#FCE7E7]'
-                          : 'bg-[#F5F5F4] text-[#78716C] border-[#E7E5E4] hover:bg-[#E7E5E4]'
-                      }`}
-                      title="Atur apakah pejabat ini ditampilkan pada papan Kehadiran di Dashboard publik"
-                    >
-                      {off.tampil_dashboard !== false ? (
-                        <>
-                          <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Di Dashboard</span>
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Tersembunyi</span>
-                        </>
-                      )}
-                    </button>
+                    {canToggleDashboard && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void handleToggleDashboard(off)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                          off.tampil_dashboard !== false
+                            ? 'bg-[#FDF2F2] text-[#7F1D1D] border-[#F8D7DA] hover:bg-[#FCE7E7]'
+                            : 'bg-[#F5F5F4] text-[#78716C] border-[#E7E5E4] hover:bg-[#E7E5E4]'
+                        }`}
+                        title="Atur apakah pejabat ini ditampilkan pada papan Kehadiran di Dashboard publik"
+                      >
+                        {off.tampil_dashboard !== false ? (
+                          <>
+                            <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>Di Dashboard</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>Tersembunyi</span>
+                          </>
+                        )}
+                      </button>
+                    )}
 
                     <button
                       type="button"

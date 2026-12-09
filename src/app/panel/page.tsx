@@ -254,10 +254,25 @@ export default function InternalPanelPage() {
     );
   }
 
-  const canManageSettings =
-    session.user.role === 'SUPER_ADMIN' ||
-    session.user.role === 'SEKRETARIS' ||
-    session.user.role === 'PIMPINAN';
+  const role = session.user.role;
+  const isFullAccess = role === 'SUPER_ADMIN' || role === 'RESEPSIONIS';
+  const canAssistInput =
+    role === 'SUPER_ADMIN' || role === 'RESEPSIONIS' || role === 'SEKRETARIS';
+  const canManageSettings = role === 'SUPER_ADMIN';
+
+  const linkedOfficialLabel =
+    dashboard?.user?.nama_pejabat_tertaut ||
+    session.user.nama_pejabat_tertaut ||
+    session.user.nama_petugas;
+
+  const accessScopeSummary =
+    role === 'SUPER_ADMIN'
+      ? 'Akses Penuh Super Admin: melihat seluruh tamu, mengarahkan tujuan kunjungan, serta mengelola profil pejabat & PIN akun.'
+      : role === 'RESEPSIONIS'
+        ? 'Akses Front Office: melihat seluruh tamu (termasuk tujuan Lainnya), membantu pendaftaran, dan mengarahkan tamu ke pejabat tujuan masing-masing.'
+        : role === 'SEKRETARIS'
+          ? 'Akses Sekretaris Pimpinan: hanya menampilkan seluruh tamu dan rencana kunjungan yang ditujukan kepada jajaran Pimpinan.'
+          : `Akses Khusus Pejabat (${linkedOfficialLabel}): hanya menampilkan tamu & rencana kunjungan yang ditujukan kepada Anda sendiri.`;
 
   const pendingPlansCount = (dashboard?.daftar_rencana || []).filter(
     (p) => p.status_rencana === 'TERJADWAL'
@@ -317,12 +332,21 @@ export default function InternalPanelPage() {
           </div>
         )}
 
+        {/* Informasi Cakupan Akses Akun */}
+        <div className="no-print rounded-lg border border-[#F8D7DA] bg-[#FDF2F2]/70 px-4 py-3 flex items-start gap-2.5 text-xs text-[#7F1D1D]">
+          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+          <span className="leading-relaxed font-medium">{accessScopeSummary}</span>
+        </div>
+
         {/* Kontrol Status Kehadiran Pimpinan & Pejabat */}
         <div className="no-print">
           <LeaderStatusControl
             token={session.token}
             pimpinan={dashboard?.pimpinan || null}
-            officials={dashboard?.daftar_pejabat || []}
+            officials={
+              dashboard?.daftar_pejabat_kelola || dashboard?.daftar_pejabat || []
+            }
+            canToggleDashboard={isFullAccess}
             onUpdated={(updated) => {
               setDashboard((prev) =>
                 prev
@@ -333,6 +357,13 @@ export default function InternalPanelPage() {
                           ? { ...prev.pimpinan, ...updated }
                           : prev.pimpinan,
                       daftar_pejabat: prev.daftar_pejabat.map((o) =>
+                        o.id_pejabat === updated.id_pejabat
+                          ? { ...o, ...updated }
+                          : o
+                      ),
+                      daftar_pejabat_kelola: (
+                        prev.daftar_pejabat_kelola || prev.daftar_pejabat
+                      ).map((o) =>
                         o.id_pejabat === updated.id_pejabat
                           ? { ...o, ...updated }
                           : o
@@ -382,18 +413,20 @@ export default function InternalPanelPage() {
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('bantu_input')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-              activeTab === 'bantu_input'
-                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
-                : 'bg-white text-[#44403C] border-[#E7E5E4] hover:bg-[#FAF9F6]'
-            }`}
-          >
-            <UserPlus className="w-4 h-4" strokeWidth={1.75} />
-            <span>Bantu Input Tamu</span>
-          </button>
+          {canAssistInput && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('bantu_input')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                activeTab === 'bantu_input'
+                  ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                  : 'bg-white text-[#44403C] border-[#E7E5E4] hover:bg-[#FAF9F6]'
+              }`}
+            >
+              <UserPlus className="w-4 h-4" strokeWidth={1.75} />
+              <span>Bantu Input Tamu</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -442,6 +475,7 @@ export default function InternalPanelPage() {
                 token={session.token}
                 guests={dashboard.daftar_tamu}
                 officials={dashboard.daftar_pejabat}
+                canRouteAll={isFullAccess}
                 onRefresh={() => void loadDashboard(session.token)}
               />
             )}
@@ -450,6 +484,8 @@ export default function InternalPanelPage() {
               <PlannedVisitsList
                 token={session.token}
                 plans={dashboard.daftar_rencana || []}
+                officials={dashboard.daftar_pejabat}
+                canRouteAll={isFullAccess}
                 onRefresh={() => void loadDashboard(session.token)}
               />
             )}

@@ -184,6 +184,7 @@ export async function updatePlannedVisitStatus(params: {
   kode_rencana: string;
   status_rencana: PlannedVisitStatus;
   catatan_petugas?: string;
+  tujuan_pejabat?: string;
 }): Promise<GasEnvelope<{ kode_rencana: string; status_rencana: PlannedVisitStatus }>> {
   return postGasAction('updatePlannedVisitStatus', params);
 }
@@ -219,6 +220,7 @@ export async function manageInternalUser(params: {
   role: InternalRole;
   pin_akses?: string;
   status_aktif?: boolean;
+  id_pejabat?: string;
 }): Promise<GasEnvelope<InternalUser>> {
   return postGasAction<InternalUser>('manageInternalUser', params);
 }

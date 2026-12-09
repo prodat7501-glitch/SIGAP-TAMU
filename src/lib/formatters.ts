@@ -165,9 +165,10 @@ export function formatVisitCategory(raw?: string | null): string {
 }
 
 export const ROLE_LABELS: Record<InternalRole, string> = {
-  PIMPINAN: 'Pimpinan Instansi',
-  SEKRETARIS: 'Sekretaris / Ajudan',
-  RESEPSIONIS: 'Resepsionis / Meja Depan',
+  PIMPINAN: 'Pimpinan / Komisioner',
+  PEJABAT: 'Pejabat / Kasubbag',
+  SEKRETARIS: 'Sekretaris Pimpinan',
+  RESEPSIONIS: 'Front Office / Resepsionis',
   SUPER_ADMIN: 'Super Admin',
 };
 

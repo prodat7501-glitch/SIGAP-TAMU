@@ -82,7 +82,8 @@ var HEADERS = {
     'nama_petugas',
     'role',
     'pin_akses',
-    'status_aktif'
+    'status_aktif',
+    'id_pejabat'
   ],
   RENCANA_KUNJUNGAN: [
     'kode_rencana',
@@ -154,6 +155,7 @@ var VALID_PLAN_STATUS = [
 
 var VALID_ROLES = [
   'PIMPINAN',
+  'PEJABAT',
   'SEKRETARIS',
   'RESEPSIONIS',
   'SUPER_ADMIN'
@@ -259,10 +261,10 @@ function initDatabase() {
   var sheetUsers = ensureSheet_(ss, CONFIG.SHEETS.USERS_INTERNAL, HEADERS.USERS_INTERNAL, created);
   if (sheetUsers.getLastRow() < 2) {
     sheetUsers.getRange(2, 1, 4, HEADERS.USERS_INTERNAL.length).setValues([
-      ['USR-01', 'Pimpinan Instansi', 'PIMPINAN', sha256Hex_('112233'), true],
-      ['USR-02', 'Sekretaris Pimpinan', 'SEKRETARIS', sha256Hex_('223344'), true],
-      ['USR-03', 'Petugas Meja Depan', 'RESEPSIONIS', sha256Hex_('334455'), true],
-      ['USR-04', 'Administrator Sistem', 'SUPER_ADMIN', sha256Hex_('998877'), true]
+      ['USR-01', 'Pimpinan Instansi', 'PIMPINAN', sha256Hex_('112233'), true, 'PIM-01'],
+      ['USR-02', 'Sekretaris Pimpinan', 'SEKRETARIS', sha256Hex_('223344'), true, ''],
+      ['USR-03', 'Petugas Front Office', 'RESEPSIONIS', sha256Hex_('334455'), true, ''],
+      ['USR-04', 'Administrator Sistem', 'SUPER_ADMIN', sha256Hex_('998877'), true, '']
     ]);
   }
 
@@ -484,7 +486,7 @@ function doPost(e) {
         );
 
       case 'manageOfficial':
-        var userOff = requireAuth_(payload.token, ['SUPER_ADMIN', 'SEKRETARIS', 'PIMPINAN']);
+        var userOff = requireAuth_(payload.token, ['SUPER_ADMIN']);
         return jsonSuccess_(
           'Data pejabat tujuan berhasil disimpan.',
           handleManageOfficial_(payload, userOff)
@@ -1366,10 +1368,17 @@ function handleLoginInternal_(payload) {
     throw new Error('PIN akses tidak sesuai atau akun belum diaktifkan.');
   }
 
+  var matchedRole = String(matched.role).toUpperCase();
+  var matchedOfficialId = String(matched.id_pejabat || '').trim().toUpperCase();
+  if (!matchedOfficialId && matchedRole === 'PIMPINAN') {
+    matchedOfficialId = 'PIM-01';
+  }
+
   var sessionUser = {
     user_id: String(matched.user_id),
     nama_petugas: String(matched.nama_petugas),
-    role: String(matched.role).toUpperCase()
+    role: matchedRole,
+    id_pejabat: matchedOfficialId
   };
 
   var token = createSessionToken_(sessionUser);
@@ -1381,11 +1390,118 @@ function handleLoginInternal_(payload) {
   };
 }
 
+function getEffectiveOfficialId_(currentUser) {
+  var id = String((currentUser && currentUser.id_pejabat) || '').trim().toUpperCase();
+  if (!id && currentUser && currentUser.role === 'PIMPINAN') {
+    return 'PIM-01';
+  }
+  return id;
+}
+
+function matchesOfficialTarget_(tujuanText, officialObj) {
+  if (!officialObj) return false;
+  var tujuan = String(tujuanText || '').trim().toLowerCase();
+  if (!tujuan) return false;
+
+  var offId = String(officialObj.id_pejabat || '').trim().toUpperCase();
+  var offName = String(officialObj.nama_pejabat || '').trim().toLowerCase();
+
+  if (offId === 'PIM-01' && tujuan.indexOf('pimpinan instansi') !== -1) {
+    return true;
+  }
+  if (offName && offName.length >= 3 && tujuan.indexOf(offName) !== -1) {
+    return true;
+  }
+  return false;
+}
+
+function canUserAccessTarget_(currentUser, tujuanText, officials) {
+  var role = String(currentUser.role || '').toUpperCase();
+  if (role === 'SUPER_ADMIN' || role === 'RESEPSIONIS') {
+    return true;
+  }
+
+  // Sekretaris: hanya melihat seluruh tamu jajaran Pimpinan (pejabat yang tampil di Dashboard)
+  if (role === 'SEKRETARIS') {
+    var lower = String(tujuanText || '').trim().toLowerCase();
+    if (lower.indexOf('pimpinan instansi') !== -1) return true;
+    for (var i = 0; i < officials.length; i++) {
+      if (isOfficialVisibleOnDashboard_(officials[i].tampil_dashboard)) {
+        if (matchesOfficialTarget_(tujuanText, officials[i])) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Pejabat / Pimpinan individu: hanya melihat tamu yang berkunjung kepada dirinya sendiri
+  var myId = getEffectiveOfficialId_(currentUser);
+  if (!myId) return false;
+  for (var j = 0; j < officials.length; j++) {
+    if (String(officials[j].id_pejabat).trim().toUpperCase() === myId) {
+      return matchesOfficialTarget_(tujuanText, officials[j]);
+    }
+  }
+  return false;
+}
+
+function canUserManageOfficial_(currentUser, officialObj) {
+  if (!officialObj) return false;
+  var role = String(currentUser.role || '').toUpperCase();
+  if (role === 'SUPER_ADMIN' || role === 'RESEPSIONIS') {
+    return true;
+  }
+  if (role === 'SEKRETARIS') {
+    return isOfficialVisibleOnDashboard_(officialObj.tampil_dashboard);
+  }
+  var myId = getEffectiveOfficialId_(currentUser);
+  return Boolean(myId) && String(officialObj.id_pejabat).trim().toUpperCase() === myId;
+}
+
 function handleGetDashboardData_(payload, currentUser) {
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
-  var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
-  var allPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
-  var allSurveys = readSheetObjects_(CONFIG.SHEETS.SURVEI_KEPUASAN);
+  for (var oi = 0; oi < officials.length; oi++) {
+    officials[oi].tampil_dashboard = isOfficialVisibleOnDashboard_(officials[oi].tampil_dashboard);
+  }
+
+  var rawGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var rawPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  var rawSurveys = readSheetObjects_(CONFIG.SHEETS.SURVEI_KEPUASAN);
+
+  // Saring data langsung di server sesuai hak akses role & id_pejabat
+  var allGuests = [];
+  for (var gi = 0; gi < rawGuests.length; gi++) {
+    if (canUserAccessTarget_(currentUser, rawGuests[gi].tujuan_pejabat, officials)) {
+      allGuests.push(rawGuests[gi]);
+    }
+  }
+
+  var allPlans = [];
+  for (var pi = 0; pi < rawPlans.length; pi++) {
+    if (canUserAccessTarget_(currentUser, rawPlans[pi].tujuan_pejabat, officials)) {
+      allPlans.push(rawPlans[pi]);
+    }
+  }
+
+  var allSurveys = [];
+  for (var si = 0; si < rawSurveys.length; si++) {
+    if (canUserAccessTarget_(currentUser, rawSurveys[si].tujuan_pejabat, officials)) {
+      allSurveys.push(rawSurveys[si]);
+    }
+  }
+
+  var manageableOfficials = [];
+  var linkedOfficialName = '';
+  var effectiveId = getEffectiveOfficialId_(currentUser);
+  for (var mi = 0; mi < officials.length; mi++) {
+    if (canUserManageOfficial_(currentUser, officials[mi])) {
+      manageableOfficials.push(officials[mi]);
+    }
+    if (effectiveId && String(officials[mi].id_pejabat).trim().toUpperCase() === effectiveId) {
+      linkedOfficialName = String(officials[mi].nama_pejabat || '');
+    }
+  }
 
   allGuests.sort(function (a, b) {
     return String(b.waktu_masuk || '').localeCompare(String(a.waktu_masuk || ''));
@@ -1482,9 +1598,16 @@ function handleGetDashboardData_(payload, currentUser) {
   }
 
   return {
-    user: currentUser,
+    user: {
+      user_id: currentUser.user_id,
+      nama_petugas: currentUser.nama_petugas,
+      role: currentUser.role,
+      id_pejabat: effectiveId,
+      nama_pejabat_tertaut: linkedOfficialName
+    },
     pimpinan: pimpinanUtama,
     daftar_pejabat: officials,
+    daftar_pejabat_kelola: manageableOfficials,
     daftar_tamu: allGuests.slice(0, 300),
     daftar_rencana: allPlans.slice(0, 150),
     daftar_survei: allSurveys.slice(0, 150),
@@ -1527,6 +1650,15 @@ function handleUpdateLeaderStatus_(payload, currentUser) {
 
   for (var r = 1; r < data.length; r++) {
     if (String(data[r][0]).trim().toUpperCase() === idPejabat) {
+      var targetOfficialObj = {
+        id_pejabat: data[r][0],
+        nama_pejabat: data[r][1],
+        tampil_dashboard: isOfficialVisibleOnDashboard_(data[r][11])
+      };
+      if (!canUserManageOfficial_(currentUser, targetOfficialObj)) {
+        throw new Error('Anda hanya berwenang memperbarui status kehadiran sesuai kewenangan akun Anda.');
+      }
+
       var rowNum = r + 1;
       sheet.getRange(rowNum, 4, 1, 4).setValues([[
         statusKehadiran,
@@ -1537,6 +1669,9 @@ function handleUpdateLeaderStatus_(payload, currentUser) {
 
       var currentTampil = isOfficialVisibleOnDashboard_(data[r][11]);
       if (payload.tampil_dashboard !== undefined) {
+        if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'RESEPSIONIS') {
+          throw new Error('Hanya Front Office atau Super Admin yang dapat mengubah tampilan pejabat di Dashboard.');
+        }
         currentTampil = isOfficialVisibleOnDashboard_(payload.tampil_dashboard);
         sheet.getRange(rowNum, 12).setValue(currentTampil);
       }
@@ -1582,6 +1717,11 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
     var found = findGuestRowByTicket_(kodeTiket);
     if (!found) {
       throw new Error('Tiket "' + kodeTiket + '" tidak ditemukan.');
+    }
+
+    var allOfficials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+    if (!canUserAccessTarget_(currentUser, found.record.tujuan_pejabat, allOfficials)) {
+      throw new Error('Anda tidak memiliki kewenangan memproses tamu yang ditujukan kepada pejabat lain.');
     }
 
     var sheet = found.sheet;
@@ -1634,9 +1774,17 @@ function handleUpdatePlannedVisitStatus_(payload, currentUser) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
   var data = sheet.getDataRange().getValues();
+  var allOfficials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var tujuanBaru = cleanText_(payload.tujuan_pejabat, 120);
 
   for (var r = 1; r < data.length; r++) {
     if (String(data[r][0]).trim().toUpperCase() === kodeRencana) {
+      if (!canUserAccessTarget_(currentUser, data[r][11], allOfficials)) {
+        throw new Error('Anda tidak memiliki kewenangan memproses rencana kunjungan milik pejabat lain.');
+      }
+      if (tujuanBaru) {
+        sheet.getRange(r + 1, 12).setValue(tujuanBaru);
+      }
       sheet.getRange(r + 1, 16).setValue(statusRencana);
       sheet.getRange(r + 1, 17).setValue(
         catatanPetugas || ('Diperbarui oleh ' + currentUser.nama_petugas)
@@ -1837,10 +1985,11 @@ function handleGetUsersInternal_() {
   var users = readSheetObjects_(CONFIG.SHEETS.USERS_INTERNAL);
   return users.map(function (u) {
     return {
-      user_id: u.user_id,
-      nama_petugas: u.nama_petugas,
-      role: u.role,
-      status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE'
+      user_id: String(u.user_id || ''),
+      nama_petugas: String(u.nama_petugas || ''),
+      role: String(u.role || 'RESEPSIONIS').toUpperCase(),
+      status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE',
+      id_pejabat: String(u.id_pejabat || '').trim().toUpperCase()
     };
   });
 }
@@ -1851,12 +2000,19 @@ function handleManageInternalUser_(payload) {
   var role = String(payload.role || 'RESEPSIONIS').trim().toUpperCase();
   var pinBaru = String(payload.pin_akses || '').trim();
   var statusAktif = payload.status_aktif !== false && String(payload.status_aktif).toUpperCase() !== 'FALSE';
+  var idPejabatTautan = cleanText_(payload.id_pejabat, 24).toUpperCase();
 
   if (VALID_ROLES.indexOf(role) === -1) {
     throw new Error('Peran petugas tidak valid.');
   }
   if (!namaPetugas) {
     throw new Error('Nama petugas wajib diisi.');
+  }
+  if ((role === 'PIMPINAN' || role === 'PEJABAT') && !idPejabatTautan) {
+    throw new Error('Untuk akun Pimpinan atau Pejabat, wajib memilih pejabat yang ditautkan.');
+  }
+  if (role === 'SUPER_ADMIN' || role === 'RESEPSIONIS' || role === 'SEKRETARIS') {
+    idPejabatTautan = '';
   }
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1868,19 +2024,21 @@ function handleManageInternalUser_(payload) {
       if (String(data[r][0]).trim().toUpperCase() === userId) {
         var existingPin = data[r][3];
         var nextPin = pinBaru ? sha256Hex_(pinBaru) : existingPin;
-        sheet.getRange(r + 1, 1, 1, 5).setValues([[
+        sheet.getRange(r + 1, 1, 1, 6).setValues([[
           userId,
           namaPetugas,
           role,
           nextPin,
-          statusAktif
+          statusAktif,
+          idPejabatTautan
         ]]);
         SpreadsheetApp.flush();
         return {
           user_id: userId,
           nama_petugas: namaPetugas,
           role: role,
-          status_aktif: statusAktif
+          status_aktif: statusAktif,
+          id_pejabat: idPejabatTautan
         };
       }
     }
@@ -1896,7 +2054,8 @@ function handleManageInternalUser_(payload) {
     namaPetugas,
     role,
     sha256Hex_(pinBaru),
-    statusAktif
+    statusAktif,
+    idPejabatTautan
   ]);
   SpreadsheetApp.flush();
 
@@ -1904,7 +2063,8 @@ function handleManageInternalUser_(payload) {
     user_id: nextId,
     nama_petugas: namaPetugas,
     role: role,
-    status_aktif: statusAktif
+    status_aktif: statusAktif,
+    id_pejabat: idPejabatTautan
   };
 }
 
@@ -2199,6 +2359,7 @@ function createSessionToken_(userObj) {
     user_id: userObj.user_id,
     nama_petugas: userObj.nama_petugas,
     role: userObj.role,
+    id_pejabat: userObj.id_pejabat || '',
     exp: exp
   };
   var encoded = Utilities.base64EncodeWebSafe(JSON.stringify(payloadObj));
@@ -2235,7 +2396,8 @@ function requireAuth_(token, allowedRoles) {
   return {
     user_id: session.user_id,
     nama_petugas: session.nama_petugas,
-    role: session.role
+    role: session.role,
+    id_pejabat: session.id_pejabat || ''
   };
 }
 

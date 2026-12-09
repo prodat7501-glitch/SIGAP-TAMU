@@ -34,6 +34,7 @@ interface GuestDispositionListProps {
   token: string;
   guests: FullGuestRecord[];
   officials: OfficialRecord[];
+  canRouteAll?: boolean;
   onRefresh: () => void;
 }
 
@@ -43,6 +44,7 @@ export function GuestDispositionList({
   token,
   guests,
   officials,
+  canRouteAll = false,
   onRefresh,
 }: GuestDispositionListProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
@@ -87,11 +89,16 @@ export function GuestDispositionList({
       if (statusFilter !== 'ALL' && g.status_kunjungan !== statusFilter) {
         return false;
       }
-      if (
-        onlyLeader &&
-        !String(g.tujuan_pejabat || '').toLowerCase().includes('pimpinan')
-      ) {
-        return false;
+      if (onlyLeader) {
+        const targetLower = String(g.tujuan_pejabat || '').toLowerCase();
+        const matchesExecutive =
+          targetLower.includes('pimpinan') ||
+          officials.some(
+            (o) =>
+              o.tampil_dashboard !== false &&
+              targetLower.includes(String(o.nama_pejabat || '').toLowerCase())
+          );
+        if (!matchesExecutive) return false;
       }
       if (q) {
         const haystack = [
@@ -108,16 +115,24 @@ export function GuestDispositionList({
       }
       return true;
     });
-  }, [guests, onlyLeader, onlyToday, searchQuery, statusFilter, todayPrefix]);
+  }, [guests, officials, onlyLeader, onlyToday, searchQuery, statusFilter, todayPrefix]);
 
   const openDispositionForm = (guest: FullGuestRecord, mode: VisitStatus) => {
     setErrorMsg(null);
     setActiveActionTicket(guest.kode_tiket);
     setActionMode(mode);
     setActionNote(guest.catatan_pimpinan || '');
+    const candidate =
+      officials.find(
+        (o) =>
+          !String(guest.tujuan_pejabat || '')
+            .toLowerCase()
+            .includes(String(o.nama_pejabat || '').toLowerCase())
+      ) || officials[0];
     setRedirectTarget(
-      officials.find((o) => o.id_pejabat !== 'PIM-01')?.nama_pejabat ||
-        'Sekretaris Instansi'
+      candidate
+        ? `${candidate.nama_pejabat} (${candidate.jabatan})`
+        : 'Sekretaris Instansi'
     );
   };
 
@@ -180,15 +195,17 @@ export function GuestDispositionList({
               <span>Hanya Hari Ini</span>
             </label>
 
-            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] text-xs font-medium text-[#292524] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyLeader}
-                onChange={(e) => setOnlyLeader(e.target.checked)}
-                className="accent-[#7F1D1D]"
-              />
-              <span>Tujuan Pimpinan</span>
-            </label>
+            {canRouteAll && (
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] text-xs font-medium text-[#292524] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyLeader}
+                  onChange={(e) => setOnlyLeader(e.target.checked)}
+                  className="accent-[#7F1D1D]"
+                />
+                <span>Tujuan Pimpinan</span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -438,7 +455,9 @@ export function GuestDispositionList({
                         className="sigap-btn-secondary text-xs py-1.5 px-3"
                       >
                         <Forward className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
-                        <span>Alihkan Pejabat</span>
+                        <span>
+                          {canRouteAll ? 'Arahkan / Alihkan Tujuan' : 'Alihkan Pejabat'}
+                        </span>
                       </button>
 
                       <button

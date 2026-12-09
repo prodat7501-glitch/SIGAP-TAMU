@@ -24,6 +24,7 @@ export type GuestType = 'EKSTERNAL' | 'INTERNAL';
 
 export type InternalRole =
   | 'PIMPINAN'
+  | 'PEJABAT'
   | 'SEKRETARIS'
   | 'RESEPSIONIS'
   | 'SUPER_ADMIN';
@@ -204,6 +205,8 @@ export interface InternalUser {
   nama_petugas: string;
   role: InternalRole;
   status_aktif?: boolean;
+  id_pejabat?: string;
+  nama_pejabat_tertaut?: string;
 }
 
 export interface LoginResponse {
@@ -235,6 +238,7 @@ export interface DashboardDataResponse {
   user: InternalUser;
   pimpinan: OfficialRecord | null;
   daftar_pejabat: OfficialRecord[];
+  daftar_pejabat_kelola?: OfficialRecord[];
   daftar_tamu: FullGuestRecord[];
   daftar_rencana?: FullPlannedVisitRecord[];
   daftar_survei?: SurveyRecord[];
