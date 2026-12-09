@@ -125,7 +125,7 @@ export default function DashboardHomePage() {
     <SplitLayoutShell
       eyebrow="KPU KABUPATEN GORONTALO"
       title="SIGAP TAMU"
-      description="Selamat datang di Layanan Buku Tamu Digital. Silakan periksa ketersediaan pimpinan dan pilih layanan di bawah ini agar kunjungan Anda tercatat dengan tertib."
+      description="Selamat Datang di Sistem Informasi Gerbang Administrasi Pelayanan Tamu. Silakan periksa ketersediaan pimpinan dan pilih layanan di bawah ini agar kunjungan Anda tercatat dengan tertib."
       showServiceCards
     >
       <div className="space-y-6">
