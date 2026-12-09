@@ -1381,7 +1381,14 @@ function handleLoginInternal_(payload) {
     throw new Error('PIN akses tidak sesuai atau akun belum diaktifkan.');
   }
 
-  var matchedRole = String(matched.role).toUpperCase();
+  var matchedRole = normalizeRole_(matched.role);
+  if (VALID_ROLES.indexOf(matchedRole) === -1) {
+    throw new Error(
+      'Peran akun ("' +
+        String(matched.role || '').trim() +
+        '") pada sheet USERS_INTERNAL tidak valid. Gunakan salah satu: SUPER_ADMIN, RESEPSIONIS, SEKRETARIS, PIMPINAN, atau PEJABAT.'
+    );
+  }
   var matchedOfficialId = String(matched.id_pejabat || '').trim().toUpperCase();
   if (!matchedOfficialId && matchedRole === 'PIMPINAN') {
     matchedOfficialId = 'PIM-01';
@@ -1998,9 +2005,9 @@ function handleGetUsersInternal_() {
   var users = readSheetObjects_(CONFIG.SHEETS.USERS_INTERNAL);
   return users.map(function (u) {
     return {
-      user_id: String(u.user_id || ''),
+      user_id: String(u.user_id || '').trim().toUpperCase(),
       nama_petugas: String(u.nama_petugas || ''),
-      role: String(u.role || 'RESEPSIONIS').toUpperCase(),
+      role: normalizeRole_(u.role || 'RESEPSIONIS'),
       status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE',
       id_pejabat: String(u.id_pejabat || '').trim().toUpperCase()
     };
@@ -2010,7 +2017,7 @@ function handleGetUsersInternal_() {
 function handleManageInternalUser_(payload) {
   var userId = cleanText_(payload.user_id, 24).toUpperCase();
   var namaPetugas = cleanText_(payload.nama_petugas, 100);
-  var role = String(payload.role || 'RESEPSIONIS').trim().toUpperCase();
+  var role = normalizeRole_(payload.role || 'RESEPSIONIS');
   var pinBaru = String(payload.pin_akses || '').trim();
   var statusAktif = payload.status_aktif !== false && String(payload.status_aktif).toUpperCase() !== 'FALSE';
   var idPejabatTautan = cleanText_(payload.id_pejabat, 24).toUpperCase();
@@ -2050,6 +2057,26 @@ function handleManageInternalUser_(payload) {
   if (userId) {
     for (var r = 1; r < data.length; r++) {
       if (String(data[r][0]).trim().toUpperCase() === userId) {
+        var prevRole = normalizeRole_(data[r][2]);
+        var prevActive = data[r][4] === true || String(data[r][4]).toUpperCase() === 'TRUE';
+
+        if (prevRole === 'SUPER_ADMIN' && prevActive && (role !== 'SUPER_ADMIN' || !statusAktif)) {
+          var otherActiveSuperAdmins = 0;
+          for (var sa = 1; sa < data.length; sa++) {
+            if (sa === r) continue;
+            var saRole = normalizeRole_(data[sa][2]);
+            var saActive = data[sa][4] === true || String(data[sa][4]).toUpperCase() === 'TRUE';
+            if (saRole === 'SUPER_ADMIN' && saActive) {
+              otherActiveSuperAdmins++;
+            }
+          }
+          if (otherActiveSuperAdmins === 0) {
+            throw new Error(
+              'Minimal harus terdapat satu akun Super Admin yang aktif agar akses pengelolaan sistem tidak terkunci.'
+            );
+          }
+        }
+
         var existingPin = data[r][3];
         var nextPin = pinBaru ? sha256Hex_(pinBaru) : existingPin;
         sheet.getRange(r + 1, 1, 1, 6).setValues([[
@@ -2373,6 +2400,16 @@ function normalizeWhatsApp_(input) {
   return digits;
 }
 
+function normalizeRole_(rawRole) {
+  var r = String(rawRole || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+  if (r === 'SUPERADMIN') return 'SUPER_ADMIN';
+  if (r === 'FRONT_OFFICE' || r === 'FRONTOFFICE') return 'RESEPSIONIS';
+  return r;
+}
+
 function normalizeCategoryLabel_(raw) {
   var val = cleanText_(raw, 120);
   if (!val) return 'Lainnya';
@@ -2492,14 +2529,15 @@ function requireAuth_(token, allowedRoles) {
     throw new Error('Sesi kerja Anda telah berakhir. Silakan masuk kembali menggunakan PIN.');
   }
 
-  if (allowedRoles && allowedRoles.indexOf(session.role) === -1) {
+  var normalizedRole = normalizeRole_(session.role);
+  if (allowedRoles && allowedRoles.indexOf(normalizedRole) === -1) {
     throw new Error('Akun Anda tidak memiliki kewenangan untuk tindakan ini.');
   }
 
   return {
     user_id: session.user_id,
     nama_petugas: session.nama_petugas,
-    role: session.role,
+    role: normalizedRole,
     id_pejabat: session.id_pejabat || ''
   };
 }

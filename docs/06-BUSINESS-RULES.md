@@ -34,10 +34,11 @@ Isolasi data **WAJIB** ditegakkan di sisi server (`Code.gs`), bukan hanya disemb
    - Memiliki seluruh wewenang Front Office ditambah otoritas tunggal untuk mengelola master pejabat (`manageOfficial`) dan master akun internal (`getUsersInternal`, `manageInternalUser`).
 
 ## 4. Keamanan PIN, Privasi Data & Stabilitas Transaksi
-1. **Manajemen PIN:**
+1. **Manajemen PIN & Perlindungan Akun Super Admin:**
    - PIN minimal 6 karakter (maksimal 24 karakter, tanpa spasi) dan disimpan sebagai hash **SHA-256**.
    - **Keunikan PIN:** Satu PIN tidak boleh digunakan oleh lebih dari satu akun (dicek baik saat `manageInternalUser` oleh Super Admin maupun `changeOwnPin` oleh user).
    - **Ubah PIN Mandiri (`changeOwnPin`):** Setiap user yang login dapat mengubah PIN-nya sendiri dengan memverifikasi **PIN Lama** terlebih dahulu. Super Admin tetap dapat melakukan reset PIN jika user lupa.
+   - **Normalisasi Role & Proteksi Lockout Super Admin:** Server otomatis menormalisasi penulisan role (spasi/tanda hubung menjadi underscore, misalnya `SUPER ADMIN` -> `SUPER_ADMIN`) dan mencegah pengubahan/penonaktifan akun `SUPER_ADMIN` aktif terakhir agar sistem tidak pernah terkunci.
 2. **Privasi Publik (UU PDP):**
    - Nomor WhatsApp dan NIK/Identitas tamu tidak pernah ditampilkan utuh di halaman publik (`/`, `/tiket`, `/survei`); hanya tampil di Panel Internal sesuai cakupan akses akun.
 3. **Konkurensi & Konsistensi Tipe Data:**

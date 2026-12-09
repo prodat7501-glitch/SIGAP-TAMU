@@ -256,7 +256,10 @@ export default function InternalPanelPage() {
     );
   }
 
-  const role = session.user.role;
+  const role = String(session.user.role || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_') as InternalUser['role'];
   const isFullAccess = role === 'SUPER_ADMIN' || role === 'RESEPSIONIS';
   const canAssistInput =
     role === 'SUPER_ADMIN' || role === 'RESEPSIONIS' || role === 'SEKRETARIS';
