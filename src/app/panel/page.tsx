@@ -264,7 +264,15 @@ export default function InternalPanelPage() {
   const canApprovePlan = role !== 'RESEPSIONIS';
   const canAssistInput =
     role === 'SUPER_ADMIN' || role === 'RESEPSIONIS' || role === 'SEKRETARIS';
-  const canManageSettings = role === 'SUPER_ADMIN';
+  const isSuperAdminRole =
+    role === 'SUPER_ADMIN' ||
+    String(dashboard?.user?.role || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_') === 'SUPER_ADMIN';
+  const surveyFeedbackCount = (dashboard?.daftar_survei || []).filter(
+    (s) => String(s.saran_masukan || '').trim().length > 0
+  ).length;
 
   const linkedOfficialLabel =
     dashboard?.user?.nama_pejabat_tertaut ||
@@ -422,10 +430,15 @@ export default function InternalPanelPage() {
             }`}
           >
             <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
-            <span>Analitik &amp; Laporan</span>
+            <span>Laporan &amp; Survei</span>
+            {dashboard && surveyFeedbackCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-[#B45309] text-white text-[10px] font-bold">
+                {surveyFeedbackCount}
+              </span>
+            )}
           </button>
 
-          {canManageSettings && (
+          {isSuperAdminRole && (
             <button
               type="button"
               onClick={() => setActiveTab('pengaturan')}
@@ -509,11 +522,11 @@ export default function InternalPanelPage() {
                 stats={dashboard.statistik}
                 guests={dashboard.daftar_tamu}
                 surveys={dashboard.daftar_survei || []}
-                canViewRespondentName={role === 'SUPER_ADMIN'}
+                canViewRespondentName={isSuperAdminRole}
               />
             )}
 
-            {activeTab === 'pengaturan' && canManageSettings && (
+            {activeTab === 'pengaturan' && isSuperAdminRole && (
               <AdminSettingsTab
                 token={session.token}
                 currentRole={session.user.role}

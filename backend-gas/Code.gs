@@ -1521,16 +1521,25 @@ function handleGetDashboardData_(payload, currentUser) {
     }
   }
 
+  var guestByTicketMap = {};
+  for (var gm = 0; gm < rawGuests.length; gm++) {
+    var gTicket = String(rawGuests[gm].kode_tiket || '').trim().toUpperCase();
+    if (gTicket) guestByTicketMap[gTicket] = rawGuests[gm];
+  }
+
   var isSuperAdmin = normalizeRole_(currentUser.role) === 'SUPER_ADMIN';
   var allSurveys = [];
   for (var si = 0; si < rawSurveys.length; si++) {
     if (canUserAccessTarget_(currentUser, rawSurveys[si].tujuan_pejabat, officials)) {
       var sItem = rawSurveys[si];
+      var sTicket = String(sItem.kode_tiket || '').trim().toUpperCase();
+      var linkedGuestRec = guestByTicketMap[sTicket] || {};
+      var resolvedName = String(sItem.nama_tamu || linkedGuestRec.nama_tamu || '').trim();
       allSurveys.push({
         id_survei: String(sItem.id_survei || ''),
         waktu_survei: String(sItem.waktu_survei || ''),
-        kode_tiket: isSuperAdmin ? String(sItem.kode_tiket || '') : '',
-        nama_tamu: isSuperAdmin ? String(sItem.nama_tamu || '') : 'Responden Anonim',
+        kode_tiket: isSuperAdmin ? sTicket : '',
+        nama_tamu: isSuperAdmin ? resolvedName : 'Responden Anonim',
         tujuan_pejabat: String(sItem.tujuan_pejabat || ''),
         rating_utama: Number(sItem.rating_utama) || 0,
         skor_keramahan: Number(sItem.skor_keramahan) || 0,

@@ -36,7 +36,7 @@
 ## 5. Alur Panel Internal (`/panel`)
 1. **Login PIN:** Petugas/pejabat masuk menggunakan PIN unik (minimal 6 digit, diverifikasi SHA-256). Server menerbitkan token sesi 12 jam yang memuat `role` dan `id_pejabat`.
 2. **Banner Cakupan Akses & Tab Operasional (Urutan Atas -> Bawah):**
-   - Bagian atas langsung menampilkan tab operasional (**Antrean & Disposisi**, **Rencana Kunjungan**, **Bantu Input Tamu**, **Analitik & Laporan**, serta **Pejabat & Akun** khusus Super Admin), sementara panel **Status Kehadiran Masing-Masing Pejabat** ditempatkan di bagian bawah agar petugas langsung fokus memproses tamu dan rencana kunjungan tanpa harus menggulir jauh.
+   - Bagian atas langsung menampilkan tab operasional (**Antrean & Disposisi**, **Rencana Kunjungan**, **Bantu Input Tamu**, **Laporan & Survei**, serta **Pejabat & Akun** khusus Super Admin), sementara panel **Status Kehadiran Masing-Masing Pejabat** ditempatkan di bagian bawah agar petugas langsung fokus memproses tamu dan rencana kunjungan tanpa harus menggulir jauh.
    - Pada tab **Antrean & Disposisi**, tamu yang rencana kunjungannya sudah berstatus **`DISETUJUI`** otomatis tampil pada bagian **Rencana Kunjungan Disetujui (Menunggu Daftar Hadir)** lengkap dengan pintasan **Proses Daftar Hadir** (`/buku-tamu?rencana=...`), berdampingan dengan daftar tamu yang sudah Check-In di lobi.
    - **Pimpinan / Pejabat Individu (`PIMPINAN` / `PEJABAT`):** Hanya melihat & mengelola status kehadirannya sendiri, serta tamu/rencana kunjungan yang ditujukan kepada dirinya sendiri.
    - **Sekretaris Pimpinan (`SEKRETARIS`):** Hanya melihat seluruh tamu & rencana kunjungan jajaran Pimpinan, mengelola status kehadiran Pimpinan, serta dapat membantu input tamu.
