@@ -91,7 +91,7 @@ function DaftarHadirContent() {
   const [asalInstansi, setAsalInstansi] = useState('');
 
   // Step 2
-  const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
+  const [tujuanPejabat, setTujuanPejabat] = useState('');
   const [tujuanLainnya, setTujuanLainnya] = useState('');
   const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
   const [maksudLainnya, setMaksudLainnya] = useState('');
@@ -228,6 +228,10 @@ function DaftarHadirContent() {
 
   const handleGoStep3 = () => {
     setError(null);
+    if (!tujuanPejabat) {
+      setError('Mohon pilih pejabat atau bagian tujuan kunjungan terlebih dahulu.');
+      return;
+    }
     if (tujuanPejabat === 'LAINNYA' && tujuanLainnya.trim().length < 2) {
       setError('Mohon tuliskan tujuan kunjungan lainnya secara jelas.');
       return;
@@ -628,10 +632,12 @@ function DaftarHadirContent() {
                     </label>
                     <select
                       id="bt_tujuan"
+                      required
                       value={tujuanPejabat}
                       onChange={(e) => setTujuanPejabat(e.target.value)}
                       className="sigap-input bg-white"
                     >
+                      <option value="">-- Pilih --</option>
                       {targetOptions.map((opt) => (
                         <option key={opt.id} value={opt.value}>
                           {opt.label}

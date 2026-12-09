@@ -101,7 +101,7 @@ export default function RencanaKunjunganPage() {
   // Step 2
   const [tanggalRencana, setTanggalRencana] = useState(getTomorrowIsoDate());
   const [jamRencana, setJamRencana] = useState('09:00');
-  const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
+  const [tujuanPejabat, setTujuanPejabat] = useState('');
   const [tujuanLainnya, setTujuanLainnya] = useState('');
   const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
   const [maksudLainnya, setMaksudLainnya] = useState('');
@@ -188,6 +188,10 @@ export default function RencanaKunjunganPage() {
 
     if (!tanggalRencana || !jamRencana) {
       setError('Mohon pilih tanggal dan jam rencana kunjungan.');
+      return;
+    }
+    if (!tujuanPejabat) {
+      setError('Mohon pilih pejabat atau bagian tujuan kunjungan terlebih dahulu.');
       return;
     }
     if (tujuanPejabat === 'LAINNYA' && tujuanLainnya.trim().length < 2) {
@@ -753,10 +757,12 @@ export default function RencanaKunjunganPage() {
                     </label>
                     <select
                       id="plan_tujuan"
+                      required
                       value={tujuanPejabat}
                       onChange={(e) => setTujuanPejabat(e.target.value)}
                       className="sigap-input bg-white"
                     >
+                      <option value="">-- Pilih --</option>
                       {targetOptions.map((opt) => (
                         <option key={opt.id} value={opt.value}>
                           {opt.label}

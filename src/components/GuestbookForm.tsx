@@ -93,7 +93,7 @@ export function GuestbookForm({
   const [nikIdentitas, setNikIdentitas] = useState('');
   const [asalInstansi, setAsalInstansi] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
-  const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
+  const [tujuanPejabat, setTujuanPejabat] = useState('');
   const [tujuanLainnya, setTujuanLainnya] = useState('');
   const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
   const [maksudLainnya, setMaksudLainnya] = useState('');
@@ -314,10 +314,12 @@ export function GuestbookForm({
               </label>
               <select
                 id="tujuan_pejabat"
+                required
                 value={tujuanPejabat}
                 onChange={(e) => setTujuanPejabat(e.target.value)}
                 className="sigap-input bg-white"
               >
+                <option value="">-- Pilih --</option>
                 {targetOptions.map((opt) => (
                   <option key={opt.id} value={opt.value}>
                     {opt.label}
