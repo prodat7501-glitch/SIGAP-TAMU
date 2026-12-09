@@ -77,24 +77,22 @@ export function SplitLayoutShell({
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#FAF9F6]">
       {/* Panel Samping Kiri (Deep Maroon Institutional Gradient — Tanpa Navy) */}
       <aside className="no-print lg:w-[345px] xl:w-[380px] shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto bg-gradient-to-br from-[#881337] via-[#7F1D1D] to-[#4A0E12] text-[#FAF9F6] border-b-2 lg:border-b-0 lg:border-r-2 border-[#B45309]/70 flex flex-col justify-between">
-        <div className="p-5 sm:p-7 space-y-6">
-          {/* Header Identitas Instansi (Logo KPU + Kop 2 Baris) & Tombol Kembali */}
+        <div className="p-5 sm:p-7 flex-1 flex flex-col">
+          {/* Header Identitas Instansi (Logo KPU tanpa latar putih + Kop Kapital 2 Baris) */}
           <div className="flex items-center justify-between gap-3">
-            <Link href="/" className="flex items-center gap-3 min-w-0 group">
-              <div className="w-12 h-12 rounded-lg bg-white/95 border border-[#D97706]/70 p-1.5 flex items-center justify-center shrink-0 shadow-sm">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logo-kpu.png"
-                  alt="Logo Komisi Pemilihan Umum Kabupaten Gorontalo"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <span className="font-heading text-[13px] sm:text-sm font-bold tracking-tight text-white block">
-                  Komisi Pemilihan Umum
+            <Link href="/" className="flex items-center gap-3.5 min-w-0 group">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo-kpu.png"
+                alt="Logo Komisi Pemilihan Umum Kabupaten Gorontalo"
+                className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.3)] shrink-0"
+              />
+              <div className="min-w-0 leading-snug">
+                <span className="uppercase text-[11px] sm:text-xs font-medium tracking-[0.06em] text-white/95 block">
+                  KOMISI PEMILIHAN UMUM
                 </span>
-                <span className="text-xs sm:text-[13px] font-semibold text-[#FDE68A] block mt-0.5">
-                  Kabupaten Gorontalo
+                <span className="uppercase text-xs sm:text-[14px] font-extrabold tracking-[0.04em] text-[#FDE68A] block mt-0.5">
+                  KABUPATEN GORONTALO
                 </span>
               </div>
             </Link>
@@ -110,8 +108,10 @@ export function SplitLayoutShell({
             )}
           </div>
 
+          {/* Bagian Tengah: Diturunkan agak menjauh dari Kop */}
+          <div className="mt-10 sm:mt-14 lg:mt-16 space-y-6">
           {/* Judul & Keterangan Halaman */}
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#FDE68A]">
               {eyebrow}
             </p>
@@ -268,6 +268,7 @@ export function SplitLayoutShell({
               })}
             </div>
           )}
+          </div>
         </div>
 
         {/* Footer Sidebar: Tautan Sekunder & Kredit Instansi */}
