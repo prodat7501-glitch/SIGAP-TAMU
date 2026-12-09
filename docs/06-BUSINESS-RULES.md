@@ -40,8 +40,9 @@ Isolasi data **WAJIB** ditegakkan di sisi server (`Code.gs`), bukan hanya disemb
    - **Keunikan PIN:** Satu PIN tidak boleh digunakan oleh lebih dari satu akun (dicek baik saat `manageInternalUser` oleh Super Admin maupun `changeOwnPin` oleh user).
    - **Ubah PIN Mandiri (`changeOwnPin`):** Setiap user yang login dapat mengubah PIN-nya sendiri dengan memverifikasi **PIN Lama** terlebih dahulu. Super Admin tetap dapat melakukan reset PIN jika user lupa.
    - **Normalisasi Role & Proteksi Lockout Super Admin:** Server otomatis menormalisasi penulisan role (spasi/tanda hubung menjadi underscore, misalnya `SUPER ADMIN` -> `SUPER_ADMIN`) dan mencegah pengubahan/penonaktifan akun `SUPER_ADMIN` aktif terakhir agar sistem tidak pernah terkunci.
-2. **Privasi Publik (UU PDP):**
+2. **Privasi Publik & Anonimitas Survei (UU PDP):**
    - Nomor WhatsApp dan NIK/Identitas tamu tidak pernah ditampilkan utuh di halaman publik (`/`, `/tiket`, `/survei`); hanya tampil di Panel Internal sesuai cakupan akses akun.
+   - **Privasi Saran & Masukan Survei:** Di halaman publik (`/survei`), saran & masukan pengunjung selalu ditampilkan **100% anonim** tanpa nama, nomor WA, maupun kode tiket. Di Panel Internal (`/panel` → Tab **Analitik & Laporan**), nama tamu & kode tiket responden survei **hanya ditampilkan untuk `SUPER_ADMIN`** (disaring langsung di server `Code.gs`); untuk peran internal lainnya (`RESEPSIONIS`, `SEKRETARIS`, `PIMPINAN`, `PEJABAT`), responden disamarkan menjadi **`Responden Anonim`**.
 3. **Konkurensi & Konsistensi Tipe Data:**
    - GAS menggunakan `LockService.getScriptLock()` saat menerbitkan `kode_tiket`, `kode_rencana`, `id_survei`, dan saat memperbarui PIN agar bebas bentrok data.
    - Nomor WhatsApp dan NIK selalu dikonversi ke `String(...)` di backend maupun frontend agar tidak bermasalah oleh konversi tipe angka otomatis Google Sheets.

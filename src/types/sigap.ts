@@ -171,6 +171,14 @@ export interface SurveyRecord {
   saran_masukan: string;
 }
 
+export interface PublicSurveyFeedbackItem {
+  id: string;
+  waktu_survei: string;
+  rating_utama: number;
+  saran_masukan: string;
+  generasi_usia?: string;
+}
+
 export interface PublicSurveySummary {
   total_responden: number;
   nilai_rata_rata: number;
@@ -198,6 +206,7 @@ export interface PublicSurveySummary {
     skor: number;
     persentase: number;
   }>;
+  saran_publik?: PublicSurveyFeedbackItem[];
   waktu_server: string;
 }
 

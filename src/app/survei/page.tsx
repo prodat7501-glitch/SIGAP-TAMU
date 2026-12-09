@@ -664,6 +664,80 @@ function SurveiPageContent() {
             </div>
           </div>
         </section>
+
+        {/* Bagian Saran & Masukan Pengunjung (Publik 100% Anonim) */}
+        <section className="sigap-card overflow-hidden">
+          <div className="px-5 py-4 bg-[#FAF9F6] border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageSquare
+                className="w-4 h-4 text-[#7F1D1D]"
+                strokeWidth={1.75}
+              />
+              <h2 className="text-sm sm:text-base font-bold text-[#1C1917]">
+                Saran &amp; Masukan Pengunjung
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#E7E5E4] text-[#57534E]">
+              Ditampilkan Secara Anonim ({(summary.saran_publik || []).length})
+            </span>
+          </div>
+
+          <div className="p-5 sm:p-6">
+            {loadingSummary ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-24 rounded-lg bg-[#F5F5F4] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : (summary.saran_publik || []).length === 0 ? (
+              <p className="text-xs sm:text-sm text-[#78716C] text-center py-6">
+                Belum ada saran atau masukan tertulis dari pengunjung.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {(summary.saran_publik || []).map((item) => (
+                  <article
+                    key={item.id}
+                    className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-4 space-y-2.5 flex flex-col justify-between"
+                  >
+                    <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed">
+                      &ldquo;{item.saran_masukan}&rdquo;
+                    </p>
+
+                    <div className="pt-2 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#78716C]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[#44403C]">
+                          Pengunjung Anonim
+                        </span>
+                        {item.generasi_usia && (
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#E7E5E4] text-[10px]">
+                            {item.generasi_usia}
+                          </span>
+                        )}
+                        {item.waktu_survei && (
+                          <span>
+                            • {formatIndonesianDateTime(item.waktu_survei)}
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 font-bold text-[#B45309] px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A]">
+                        <Star
+                          className="w-3 h-3 fill-[#D97706] text-[#B45309]"
+                          strokeWidth={1.75}
+                        />
+                        <span>{Number(item.rating_utama || 0).toFixed(1)}</span>
+                      </span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
 
       {/* Modal Pengisian Survei (Hanya muncul saat tamu selesai bertamu & klik Isi Survei) */}

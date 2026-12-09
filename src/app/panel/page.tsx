@@ -508,6 +508,8 @@ export default function InternalPanelPage() {
               <AnalyticsReportTab
                 stats={dashboard.statistik}
                 guests={dashboard.daftar_tamu}
+                surveys={dashboard.daftar_survei || []}
+                canViewRespondentName={role === 'SUPER_ADMIN'}
               />
             )}
 

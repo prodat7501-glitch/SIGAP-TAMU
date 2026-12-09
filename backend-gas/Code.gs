@@ -1148,6 +1148,7 @@ function handleGetPublicSurveySummary_() {
   var generationCounts = {};
   var earliestDate = '';
   var latestDate = '';
+  var saranPublik = [];
 
   for (var i = 0; i < surveys.length; i++) {
     var s = surveys[i];
@@ -1195,7 +1196,22 @@ function handleGetPublicSurveySummary_() {
         if (!latestDate || dk > latestDate) latestDate = dk;
       }
     }
+
+    var saranText = cleanText_(s.saran_masukan, 600);
+    if (saranText) {
+      saranPublik.push({
+        id: String(s.id_survei || ('SRV-' + (i + 1))),
+        waktu_survei: String(s.waktu_survei || ''),
+        rating_utama: Number(rUtama.toFixed(2)),
+        saran_masukan: saranText,
+        generasi_usia: gen || ''
+      });
+    }
   }
+
+  saranPublik.sort(function (a, b) {
+    return String(b.waktu_survei || '').localeCompare(String(a.waktu_survei || ''));
+  });
 
   var genderTotal = genderCounts['Laki-laki'] + genderCounts['Perempuan'];
   var perJenisKelamin = {
@@ -1283,6 +1299,7 @@ function handleGetPublicSurveySummary_() {
         persentase: total > 0 ? Number(((avgInformasi / 5) * 100).toFixed(2)) : 0
       }
     ],
+    saran_publik: saranPublik.slice(0, 20),
     waktu_server: new Date().toISOString()
   };
 }
@@ -1504,10 +1521,26 @@ function handleGetDashboardData_(payload, currentUser) {
     }
   }
 
+  var isSuperAdmin = normalizeRole_(currentUser.role) === 'SUPER_ADMIN';
   var allSurveys = [];
   for (var si = 0; si < rawSurveys.length; si++) {
     if (canUserAccessTarget_(currentUser, rawSurveys[si].tujuan_pejabat, officials)) {
-      allSurveys.push(rawSurveys[si]);
+      var sItem = rawSurveys[si];
+      allSurveys.push({
+        id_survei: String(sItem.id_survei || ''),
+        waktu_survei: String(sItem.waktu_survei || ''),
+        kode_tiket: isSuperAdmin ? String(sItem.kode_tiket || '') : '',
+        nama_tamu: isSuperAdmin ? String(sItem.nama_tamu || '') : 'Responden Anonim',
+        tujuan_pejabat: String(sItem.tujuan_pejabat || ''),
+        rating_utama: Number(sItem.rating_utama) || 0,
+        skor_keramahan: Number(sItem.skor_keramahan) || 0,
+        skor_kecepatan: Number(sItem.skor_kecepatan) || 0,
+        skor_kenyamanan: Number(sItem.skor_kenyamanan) || 0,
+        skor_informasi: Number(sItem.skor_informasi) || 0,
+        saran_masukan: String(sItem.saran_masukan || ''),
+        jenis_kelamin: String(sItem.jenis_kelamin || ''),
+        generasi_usia: String(sItem.generasi_usia || '')
+      });
     }
   }
 

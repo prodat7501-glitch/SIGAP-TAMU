@@ -27,7 +27,7 @@
 | `checkoutGuest` (`POST`) | `kode_tiket`, `rating_layanan?` | Mencatat `waktu_keluar` dan mengubah `status_kunjungan` menjadi `SELESAI`. |
 | `findVisitsForSurvey` (`POST`) | `no_whatsapp` atau `kode_tiket` | Menemukan daftar kunjungan milik tamu berdasarkan nomor WA / kode tiket beserta status apakah survei sudah diisi. |
 | `submitSurvey` (`POST`) | `kode_tiket`, `skor_keramahan`, `skor_kecepatan`, `skor_kenyamanan`, `skor_informasi`, `saran_masukan?` | Menyimpan penilaian 4 unsur + demografi (`jenis_kelamin`, `generasi_usia`) ke `SURVEI_KEPUASAN`, memperbarui `rating_layanan` & otomatis melakukan *Check-Out* (`SELESAI`) di `DATA_TAMU`. |
-| `getPublicSurveySummary` (`GET`/`POST`) | — | Mengembalikan ringkasan publik IKM: total responden, nilai rata-rata, tingkat kepuasan (%), kode & label mutu (A/B/C/D), demografi `per_jenis_kelamin`, `per_generasi`, dan 4 `unsur_pelayanan`. |
+| `getPublicSurveySummary` (`GET`/`POST`) | — | Mengembalikan ringkasan publik IKM: total responden, nilai rata-rata, tingkat kepuasan (%), kode & label mutu (A/B/C/D), demografi `per_jenis_kelamin`, `per_generasi`, 4 `unsur_pelayanan`, serta `saran_publik` (daftar masukan tertulis 100% anonim tanpa nama/WA/tiket). |
 
 ## 3. Daftar Endpoint Panel Internal (Wajib Autentikasi)
 | Action (`POST`) | Role Diizinkan | Payload Utama | Fungsi & Otorisasi |

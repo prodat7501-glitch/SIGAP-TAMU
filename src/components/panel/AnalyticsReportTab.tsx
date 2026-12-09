@@ -1,11 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import {
   BarChart3,
   Clock,
   Download,
+  MessageSquare,
   Printer,
+  ShieldCheck,
   Star,
+  User,
   Users,
 } from 'lucide-react';
 import {
@@ -13,17 +17,33 @@ import {
   formatVisitCategory,
   VISIT_STATUS_META,
 } from '@/lib/formatters';
-import type { DashboardStats, FullGuestRecord } from '@/types/sigap';
+import type {
+  DashboardStats,
+  FullGuestRecord,
+  SurveyRecord,
+} from '@/types/sigap';
 
 interface AnalyticsReportTabProps {
   stats: DashboardStats;
   guests: FullGuestRecord[];
+  surveys?: SurveyRecord[];
+  canViewRespondentName?: boolean;
 }
 
 export function AnalyticsReportTab({
   stats,
   guests,
+  surveys = [],
+  canViewRespondentName = false,
 }: AnalyticsReportTabProps) {
+  const [onlyWithFeedback, setOnlyWithFeedback] = useState(false);
+
+  const displayedSurveys = onlyWithFeedback
+    ? surveys.filter((s) => String(s.saran_masukan || '').trim().length > 0)
+    : surveys;
+  const feedbackCount = surveys.filter(
+    (s) => String(s.saran_masukan || '').trim().length > 0
+  ).length;
   const maxDaily = Math.max(1, ...stats.tren_7_hari.map((d) => d.jumlah));
   const normalizedCategoryMap = Object.entries(stats.per_kategori || {}).reduce<
     Record<string, number>
@@ -96,6 +116,81 @@ export function AnalyticsReportTab({
     const dateStamp = new Date().toISOString().slice(0, 10);
     link.href = url;
     link.download = `Rekap_Kunjungan_SIGAP_TAMU_${dateStamp}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportSurveyCsv = () => {
+    const headers = canViewRespondentName
+      ? [
+          'ID Survei',
+          'Waktu Survei',
+          'Kode Tiket',
+          'Nama Tamu',
+          'Tujuan Pejabat',
+          'Nilai Rata-Rata',
+          'Keramahan',
+          'Kecepatan',
+          'Kenyamanan',
+          'Kejelasan Informasi',
+          'Saran & Masukan',
+        ]
+      : [
+          'ID Survei',
+          'Waktu Survei',
+          'Responden',
+          'Tujuan Pejabat',
+          'Nilai Rata-Rata',
+          'Keramahan',
+          'Kecepatan',
+          'Kenyamanan',
+          'Kejelasan Informasi',
+          'Saran & Masukan',
+        ];
+
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const rows = surveys.map((s) => {
+      const cols = canViewRespondentName
+        ? [
+            s.id_survei,
+            s.waktu_survei,
+            s.kode_tiket,
+            s.nama_tamu,
+            s.tujuan_pejabat,
+            s.rating_utama,
+            s.skor_keramahan,
+            s.skor_kecepatan,
+            s.skor_kenyamanan,
+            s.skor_informasi,
+            s.saran_masukan,
+          ]
+        : [
+            s.id_survei,
+            s.waktu_survei,
+            'Responden Anonim',
+            s.tujuan_pejabat,
+            s.rating_utama,
+            s.skor_keramahan,
+            s.skor_kecepatan,
+            s.skor_kenyamanan,
+            s.skor_informasi,
+            s.saran_masukan,
+          ];
+      return cols.map(escapeCsv).join(',');
+    });
+
+    const csvContent =
+      '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `Rekap_Survei_SIGAP_TAMU_${dateStamp}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -263,6 +358,152 @@ export function AnalyticsReportTab({
               })
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Daftar Saran, Masukan & Hasil Survei Kepuasan */}
+      <div className="sigap-card overflow-hidden">
+        <div className="px-5 py-4 bg-[#FAF9F6] border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <MessageSquare
+                className="w-4 h-4 text-[#7F1D1D]"
+                strokeWidth={1.75}
+              />
+              <h3 className="text-sm font-bold text-[#1C1917]">
+                Saran, Masukan &amp; Hasil Survei Kepuasan ({surveys.length}{' '}
+                survei • {feedbackCount} masukan)
+              </h3>
+              <span
+                className={`inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full border ${
+                  canViewRespondentName
+                    ? 'bg-[#FDF2F2] text-[#7F1D1D] border-[#F8D7DA]'
+                    : 'bg-[#F5F5F4] text-[#57534E] border-[#E7E5E4]'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3" strokeWidth={1.75} />
+                <span>
+                  {canViewRespondentName
+                    ? 'Nama Tamu Terlihat (Khusus Super Admin)'
+                    : 'Identitas Responden Anonim'}
+                </span>
+              </span>
+            </div>
+            <p className="text-xs text-[#78716C]">
+              {canViewRespondentName
+                ? 'Sebagai Super Admin, Anda dapat melihat nama responden beserta rincian skor dan saran perbaikan.'
+                : 'Untuk menjaga objektivitas evaluasi, identitas responden disamarkan secara anonim.'}
+            </p>
+          </div>
+
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D6D3D1] bg-white text-xs font-medium text-[#292524] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyWithFeedback}
+                onChange={(e) => setOnlyWithFeedback(e.target.checked)}
+                className="accent-[#7F1D1D]"
+              />
+              <span>Hanya yang ada saran</span>
+            </label>
+
+            {surveys.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportSurveyCsv}
+                className="sigap-btn-secondary text-xs py-1.5 px-3"
+              >
+                <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Ekspor CSV Survei</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {displayedSurveys.length === 0 ? (
+            <p className="text-xs text-[#78716C] text-center py-6">
+              {onlyWithFeedback
+                ? 'Belum ada responden yang menuliskan saran atau masukan tertulis.'
+                : 'Belum ada data survei kepuasan yang masuk.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {displayedSurveys.slice(0, 50).map((s) => {
+                const saranText = String(s.saran_masukan || '').trim();
+                const displayRespondent = canViewRespondentName
+                  ? s.nama_tamu || 'Responden'
+                  : 'Responden Anonim';
+
+                return (
+                  <article
+                    key={s.id_survei || `${s.kode_tiket}-${s.waktu_survei}`}
+                    className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-4 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[#FDF2F2] border border-[#F8D7DA] text-[#7F1D1D] flex items-center justify-center shrink-0">
+                          <User className="w-4 h-4" strokeWidth={1.75} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs sm:text-sm font-bold text-[#1C1917]">
+                              {displayRespondent}
+                            </p>
+                            {canViewRespondentName && s.kode_tiket && (
+                              <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-white border border-[#E7E5E4] text-[#7F1D1D]">
+                                {s.kode_tiket}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#57534E]">
+                            Tujuan:{' '}
+                            <strong className="text-[#292524]">
+                              {s.tujuan_pejabat || '—'}
+                            </strong>{' '}
+                            • {formatIndonesianDateTime(s.waktu_survei)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-xs font-bold text-[#B45309] shrink-0">
+                        <Star
+                          className="w-3.5 h-3.5 fill-[#D97706] text-[#B45309]"
+                          strokeWidth={1.75}
+                        />
+                        <span>{Number(s.rating_utama || 0).toFixed(1)} / 5</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#57534E]">
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E7E5E4]">
+                        Keramahan: <strong>{s.skor_keramahan}/5</strong>
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E7E5E4]">
+                        Kecepatan: <strong>{s.skor_kecepatan}/5</strong>
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E7E5E4]">
+                        Kenyamanan: <strong>{s.skor_kenyamanan}/5</strong>
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E7E5E4]">
+                        Informasi: <strong>{s.skor_informasi}/5</strong>
+                      </span>
+                    </div>
+
+                    {saranText ? (
+                      <div className="rounded-lg bg-white border border-[#E7E5E4] border-l-4 border-l-[#B45309] px-3.5 py-2.5 text-xs sm:text-sm text-[#1C1917] leading-relaxed">
+                        &ldquo;{saranText}&rdquo;
+                      </div>
+                    ) : (
+                      <p className="text-[11px] italic text-[#78716C]">
+                        Tidak ada catatan saran tertulis dari responden ini.
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
