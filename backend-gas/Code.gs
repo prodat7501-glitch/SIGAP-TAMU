@@ -1041,7 +1041,18 @@ function handleManageInternalUser_(payload) {
  * ============================================================================
  */
 function getOrCreateMonthlyPhotoFolder_(dateObj) {
-  var rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
+  var rootFolder;
+  try {
+    rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
+  } catch (err) {
+    throw new Error(
+      'Akses ke Folder Google Drive (' +
+        CONFIG.DRIVE_ROOT_FOLDER_ID +
+        ') ditolak. Pastikan akun Google pemilik Apps Script memiliki izin Editor pada folder tersebut dan sudah menjalankan fungsi setupAwal(). Detail: ' +
+        formatErrorMessage_(err)
+    );
+  }
+
   var subFolderName = 'SIGAP_TAMU_FOTO_' + formatDatePart_(dateObj, 'yyyy-MM');
   var existing = rootFolder.getFoldersByName(subFolderName);
 
@@ -1069,7 +1080,18 @@ function saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, dateObj) {
 
   var targetFolder = getOrCreateMonthlyPhotoFolder_(dateObj);
   var file = targetFolder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  // Atur permission file secara aman (mencegah "Access denied: DriveApp." pada akun instansi/Workspace)
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr1) {
+    try {
+      file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (shareErr2) {
+      // Gunakan izin bawaan dari folder induk agar penyimpanan foto tetap berhasil
+      Logger.log('Peringatan setSharing dilewati: ' + formatErrorMessage_(shareErr2));
+    }
+  }
 
   var fileId = file.getId();
   return {
