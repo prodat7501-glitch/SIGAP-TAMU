@@ -28,23 +28,34 @@ const SIZE_CLASSES = {
   xl: 'w-[68px] h-[68px] text-lg',
 };
 
+function extractDriveFileId(url?: string, explicitId?: string): string {
+  if (explicitId && explicitId.trim()) return explicitId.trim();
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  const idParam = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (idParam?.[1]) return idParam[1];
+  const dPath = raw.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (dPath?.[1]) return dPath[1];
+  return '';
+}
+
 export function OfficialAvatar({
   name,
   photoUrl,
   driveFileId,
   size = 'sm',
 }: OfficialAvatarProps) {
-  const primarySrc = driveFileId
-    ? getDriveImageUrl(photoUrl, driveFileId)
+  const resolvedDriveId = extractDriveFileId(photoUrl, driveFileId);
+  const primarySrc = resolvedDriveId
+    ? getDriveImageUrl(photoUrl, resolvedDriveId)
     : photoUrl || '';
 
   const [currentSrc, setCurrentSrc] = useState<string>(primarySrc);
   const [failed, setFailed] = useState<boolean>(!primarySrc);
 
   useEffect(() => {
-    const next = driveFileId
-      ? getDriveImageUrl(photoUrl, driveFileId)
-      : photoUrl || '';
+    const nextId = extractDriveFileId(photoUrl, driveFileId);
+    const next = nextId ? getDriveImageUrl(photoUrl, nextId) : photoUrl || '';
     setCurrentSrc(next);
     setFailed(!next);
   }, [driveFileId, photoUrl]);

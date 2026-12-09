@@ -169,7 +169,6 @@ export function AdminSettingsTab({
         nip_pejabat: nipPejabat.trim(),
         jabatan: jabatan.trim(),
         fungsi_tupoksi: fungsiTupoksi.trim(),
-        url_foto_pejabat: fotoBase64 ? '' : urlFotoPejabat.trim(),
         foto_base64: fotoBase64 || undefined,
         hapus_foto: hapusFoto,
         tampil_dashboard: tampilDashboard,

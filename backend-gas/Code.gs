@@ -1525,12 +1525,14 @@ function handleManageOfficial_(payload, currentUser) {
           ? ''
           : uploadedPhoto
             ? uploadedPhoto.url
-            : urlFotoManual || prevUrlFoto;
+            : urlFotoManual
+              ? urlFotoManual
+              : prevUrlFoto;
         var finalDriveId = hapusFoto
           ? ''
           : uploadedPhoto
             ? uploadedPhoto.fileId
-            : urlFotoManual
+            : (urlFotoManual && urlFotoManual !== prevUrlFoto)
               ? ''
               : prevDriveId;
 
