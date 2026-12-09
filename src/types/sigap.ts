@@ -167,6 +167,25 @@ export interface SurveyRecord {
   saran_masukan: string;
 }
 
+export interface PublicSurveySummary {
+  total_responden: number;
+  nilai_rata_rata: number;
+  skala_maksimal: number;
+  tingkat_kepuasan: number;
+  mutu_kode: string;
+  mutu_label: string;
+  periode_awal: string;
+  periode_akhir: string;
+  distribusi_bintang: Record<string, number>;
+  unsur_pelayanan: Array<{
+    nomor: number;
+    nama: string;
+    skor: number;
+    persentase: number;
+  }>;
+  waktu_server: string;
+}
+
 export interface InternalUser {
   user_id: string;
   nama_petugas: string;

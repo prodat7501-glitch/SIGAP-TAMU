@@ -9,6 +9,7 @@ import type {
   PlannedVisitPublicRecord,
   PlannedVisitStatus,
   PublicStatusResponse,
+  PublicSurveySummary,
   PublicTicketRecord,
   SubmitGuestCheckInPayload,
   SubmitPlannedVisitPayload,
@@ -122,6 +123,12 @@ export async function submitSurvey(
     'submitSurvey',
     payload as unknown as Record<string, unknown>
   );
+}
+
+export async function fetchPublicSurveySummary(): Promise<
+  GasEnvelope<PublicSurveySummary>
+> {
+  return postGasAction<PublicSurveySummary>('getPublicSurveySummary', {});
 }
 
 export async function fetchTicketStatus(

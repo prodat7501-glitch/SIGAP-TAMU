@@ -355,6 +355,12 @@ function doGet(e) {
           handleGetTicketStatus_({ kode_tiket: params.kode_tiket || '' })
         );
 
+      case 'getPublicSurveySummary':
+        return jsonSuccess_(
+          'Ringkasan hasil survei kepuasan berhasil dimuat.',
+          handleGetPublicSurveySummary_()
+        );
+
       default:
         return jsonError_('Aksi GET "' + action + '" tidak dikenali.');
     }
@@ -417,6 +423,12 @@ function doPost(e) {
         return jsonSuccess_(
           'Terima kasih atas penilaian dan masukan Anda. Survei kepuasan layanan telah kami catat.',
           handleSubmitSurvey_(payload)
+        );
+
+      case 'getPublicSurveySummary':
+        return jsonSuccess_(
+          'Ringkasan hasil survei kepuasan berhasil dimuat.',
+          handleGetPublicSurveySummary_()
         );
 
       case 'getTicketStatus':
@@ -1076,6 +1088,114 @@ function handleSubmitSurvey_(payload) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function handleGetPublicSurveySummary_() {
+  var surveys = readSheetObjects_(CONFIG.SHEETS.SURVEI_KEPUASAN);
+  var total = 0;
+  var sumUtama = 0;
+  var sumKeramahan = 0;
+  var sumKecepatan = 0;
+  var sumKenyamanan = 0;
+  var sumInformasi = 0;
+  var dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  var earliestDate = '';
+  var latestDate = '';
+
+  for (var i = 0; i < surveys.length; i++) {
+    var s = surveys[i];
+    var rUtama = parseFloat(s.rating_utama);
+    if (isNaN(rUtama) || rUtama <= 0) continue;
+
+    var rKeramahan = parseFloat(s.skor_keramahan) || rUtama;
+    var rKecepatan = parseFloat(s.skor_kecepatan) || rUtama;
+    var rKenyamanan = parseFloat(s.skor_kenyamanan) || rUtama;
+    var rInformasi = parseFloat(s.skor_informasi) || rUtama;
+
+    total++;
+    sumUtama += rUtama;
+    sumKeramahan += rKeramahan;
+    sumKecepatan += rKecepatan;
+    sumKenyamanan += rKenyamanan;
+    sumInformasi += rInformasi;
+
+    var rounded = Math.max(1, Math.min(5, Math.round(rUtama)));
+    dist[rounded] = (dist[rounded] || 0) + 1;
+
+    if (s.waktu_survei) {
+      var dObj = new Date(s.waktu_survei);
+      if (!isNaN(dObj.getTime())) {
+        var dk = formatDatePart_(dObj, 'yyyy-MM-dd');
+        if (!earliestDate || dk < earliestDate) earliestDate = dk;
+        if (!latestDate || dk > latestDate) latestDate = dk;
+      }
+    }
+  }
+
+  var avgUtama = total > 0 ? Number((sumUtama / total).toFixed(2)) : 0;
+  var avgKeramahan = total > 0 ? Number((sumKeramahan / total).toFixed(2)) : 0;
+  var avgKecepatan = total > 0 ? Number((sumKecepatan / total).toFixed(2)) : 0;
+  var avgKenyamanan = total > 0 ? Number((sumKenyamanan / total).toFixed(2)) : 0;
+  var avgInformasi = total > 0 ? Number((sumInformasi / total).toFixed(2)) : 0;
+
+  var tingkatKepuasan = total > 0 ? Number(((avgUtama / 5) * 100).toFixed(1)) : 0;
+  var mutuKode = '—';
+  var mutuLabel = 'Belum Ada Data';
+
+  if (total > 0) {
+    if (tingkatKepuasan >= 88.31) {
+      mutuKode = 'A';
+      mutuLabel = 'Sangat Baik';
+    } else if (tingkatKepuasan >= 76.61) {
+      mutuKode = 'B';
+      mutuLabel = 'Baik';
+    } else if (tingkatKepuasan >= 65.0) {
+      mutuKode = 'C';
+      mutuLabel = 'Kurang Baik';
+    } else {
+      mutuKode = 'D';
+      mutuLabel = 'Tidak Baik';
+    }
+  }
+
+  return {
+    total_responden: total,
+    nilai_rata_rata: avgUtama,
+    skala_maksimal: 5,
+    tingkat_kepuasan: tingkatKepuasan,
+    mutu_kode: mutuKode,
+    mutu_label: mutuLabel,
+    periode_awal: earliestDate,
+    periode_akhir: latestDate,
+    distribusi_bintang: dist,
+    unsur_pelayanan: [
+      {
+        nomor: 1,
+        nama: 'Keramahan Pelayanan',
+        skor: avgKeramahan,
+        persentase: total > 0 ? Number(((avgKeramahan / 5) * 100).toFixed(2)) : 0
+      },
+      {
+        nomor: 2,
+        nama: 'Kecepatan Pelayanan',
+        skor: avgKecepatan,
+        persentase: total > 0 ? Number(((avgKecepatan / 5) * 100).toFixed(2)) : 0
+      },
+      {
+        nomor: 3,
+        nama: 'Kenyamanan Ruangan',
+        skor: avgKenyamanan,
+        persentase: total > 0 ? Number(((avgKenyamanan / 5) * 100).toFixed(2)) : 0
+      },
+      {
+        nomor: 4,
+        nama: 'Kejelasan Informasi',
+        skor: avgInformasi,
+        persentase: total > 0 ? Number(((avgInformasi / 5) * 100).toFixed(2)) : 0
+      }
+    ],
+    waktu_server: new Date().toISOString()
+  };
 }
 
 function handleGetTicketStatus_(payload) {
