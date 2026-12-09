@@ -22,7 +22,6 @@ import { PublicDashboardCharts } from '@/components/PublicDashboardCharts';
 import { fetchPublicStatus } from '@/lib/gas-api';
 import { LEADER_STATUS_META } from '@/lib/formatters';
 import type {
-  LeaderPresenceStatus,
   OfficialRecord,
   PublicDashboardStats,
   PublicStatusResponse,
@@ -105,13 +104,10 @@ const FALLBACK_STATS: PublicDashboardStats = {
   ],
 };
 
-type PresenceFilter = 'ALL' | LeaderPresenceStatus;
-
 export default function DashboardHomePage() {
   const defaultRange = getDefaultDateRange();
   const [dateFrom, setDateFrom] = useState(defaultRange.from);
   const [dateTo, setDateTo] = useState(defaultRange.to);
-  const [presenceFilter, setPresenceFilter] = useState<PresenceFilter>('ALL');
 
   const [clock, setClock] = useState<{
     dateLabel: string;
@@ -167,11 +163,6 @@ export default function DashboardHomePage() {
   const dashboardPresentCount = dashboardOfficials.filter(
     (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
   ).length;
-
-  const filteredOfficials =
-    presenceFilter === 'ALL'
-      ? dashboardOfficials
-      : dashboardOfficials.filter((o) => o.status_kehadiran === presenceFilter);
 
   const stats: PublicDashboardStats = data?.statistik_publik || {
     ...FALLBACK_STATS,
@@ -474,7 +465,7 @@ export default function DashboardHomePage() {
 
         {/* Bagian 3: Direktori Kehadiran Pimpinan & Pejabat Hari Ini + Aksi 1-Klik */}
         <section className="sigap-card overflow-hidden">
-          <div className="p-4 sm:p-5 bg-white border-b border-[#E7E5E4] space-y-3">
+          <div className="p-4 sm:p-5 bg-white border-b border-[#E7E5E4]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-[#FDF2F2] border border-[#F8D7DA] flex items-center justify-center shrink-0">
@@ -488,8 +479,8 @@ export default function DashboardHomePage() {
                     Kehadiran Pimpinan &amp; Pejabat Hari Ini
                   </h2>
                   <p className="text-[11.5px] text-[#78716C]">
-                    Pilih pejabat langsung untuk mengajukan daftar hadir atau
-                    jadwal kunjungan.
+                    Pilih pejabat langsung untuk bertamu atau menjadwalkan
+                    kunjungan.
                   </p>
                 </div>
               </div>
@@ -500,32 +491,6 @@ export default function DashboardHomePage() {
                   <span>{clock.dateLabel}</span>
                 </span>
               )}
-            </div>
-
-            {/* Filter Status Cepat (Scroll Horizontal Halus di HP) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {(
-                [
-                  { key: 'ALL', label: `Semua (${dashboardOfficials.length})` },
-                  { key: 'ADA_DI_KANTOR', label: 'Ada' },
-                  { key: 'SEDANG_RAPAT', label: 'Sedang Rapat' },
-                  { key: 'DINAS_LUAR', label: 'Dinas Luar' },
-                  { key: 'TIDAK_DI_TEMPAT', label: 'Tidak di Tempat' },
-                ] as Array<{ key: PresenceFilter; label: string }>
-              ).map((pill) => (
-                <button
-                  key={pill.key}
-                  type="button"
-                  onClick={() => setPresenceFilter(pill.key)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
-                    presenceFilter === pill.key
-                      ? 'bg-[#1C1917] text-white border-[#1C1917]'
-                      : 'bg-[#FAF9F6] text-[#57534E] border-[#E7E5E4] hover:bg-[#F5F5F4]'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
             </div>
           </div>
 
@@ -539,13 +504,13 @@ export default function DashboardHomePage() {
                   />
                 ))}
               </div>
-            ) : filteredOfficials.length === 0 ? (
+            ) : dashboardOfficials.length === 0 ? (
               <div className="py-8 text-center text-xs text-[#78716C]">
-                Tidak ada pejabat dengan status kehadiran tersebut saat ini.
+                Belum ada pejabat yang ditampilkan pada papan kehadiran Dashboard.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {filteredOfficials.map((off) => {
+                {dashboardOfficials.map((off) => {
                   const meta =
                     LEADER_STATUS_META[off.status_kehadiran] ||
                     LEADER_STATUS_META.ADA_DI_KANTOR;
@@ -612,7 +577,7 @@ export default function DashboardHomePage() {
                           className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold py-1.5 px-2.5 rounded-lg bg-[#FDF2F2] hover:bg-[#7F1D1D] text-[#7F1D1D] hover:text-white border border-[#F8D7DA] transition-colors"
                         >
                           <BookOpenCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Daftar Hadir</span>
+                          <span>Bertamu</span>
                         </Link>
                         <Link
                           href={`/rencana-kunjungan?tujuan=${encodedTarget}`}
