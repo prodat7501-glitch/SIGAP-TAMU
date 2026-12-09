@@ -70,6 +70,7 @@ const WIZARD_STEPS: SidebarStep[] = [
 function DaftarHadirContent() {
   const searchParams = useSearchParams();
   const initialPlanCode = searchParams.get('rencana') || '';
+  const initialTargetParam = searchParams.get('tujuan') || '';
 
   const [step, setStep] = useState<number>(1);
   const [pimpinan, setPimpinan] = useState<OfficialRecord | null>(null);
@@ -91,7 +92,7 @@ function DaftarHadirContent() {
   const [asalInstansi, setAsalInstansi] = useState('');
 
   // Step 2
-  const [tujuanPejabat, setTujuanPejabat] = useState('');
+  const [tujuanPejabat, setTujuanPejabat] = useState(initialTargetParam);
   const [tujuanLainnya, setTujuanLainnya] = useState('');
   const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
   const [maksudLainnya, setMaksudLainnya] = useState('');
@@ -197,9 +198,16 @@ function DaftarHadirContent() {
   };
 
   useEffect(() => {
+    if (initialTargetParam) {
+      setTujuanPejabat(initialTargetParam);
+    }
+  }, [initialTargetParam]);
+
+  useEffect(() => {
     if (initialPlanCode) {
       void handleLoadPlan(initialPlanCode);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPlanCode]);
 
   const targetOptions = useMemo(() => {

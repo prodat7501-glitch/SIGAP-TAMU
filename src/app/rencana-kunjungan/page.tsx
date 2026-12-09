@@ -1,6 +1,7 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -84,7 +85,10 @@ function getTomorrowIsoDate(): string {
   ).padStart(2, '0')}`;
 }
 
-export default function RencanaKunjunganPage() {
+function RencanaKunjunganContent() {
+  const searchParams = useSearchParams();
+  const initialTargetParam = searchParams.get('tujuan') || '';
+
   const [step, setStep] = useState<number>(1);
   const [pimpinan, setPimpinan] = useState<OfficialRecord | null>(null);
   const [officials, setOfficials] = useState<OfficialRecord[]>([]);
@@ -102,7 +106,7 @@ export default function RencanaKunjunganPage() {
   // Step 2
   const [tanggalRencana, setTanggalRencana] = useState(getTomorrowIsoDate());
   const [jamRencana, setJamRencana] = useState('09:00');
-  const [tujuanPejabat, setTujuanPejabat] = useState('');
+  const [tujuanPejabat, setTujuanPejabat] = useState(initialTargetParam);
   const [tujuanLainnya, setTujuanLainnya] = useState('');
   const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
   const [maksudLainnya, setMaksudLainnya] = useState('');
@@ -114,6 +118,12 @@ export default function RencanaKunjunganPage() {
   const [createdPlan, setCreatedPlan] =
     useState<PlannedVisitPublicRecord | null>(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (initialTargetParam) {
+      setTujuanPejabat(initialTargetParam);
+    }
+  }, [initialTargetParam]);
 
   useEffect(() => {
     fetchPublicStatus()
@@ -953,5 +963,19 @@ export default function RencanaKunjunganPage() {
         </form>
       )}
     </SplitLayoutShell>
+  );
+}
+
+export default function RencanaKunjunganPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-sm text-[#78716C]">
+          Memuat formulir rencana kunjungan...
+        </div>
+      }
+    >
+      <RencanaKunjunganContent />
+    </Suspense>
   );
 }
