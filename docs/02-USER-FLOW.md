@@ -25,11 +25,11 @@
    - Layar menampilkan ucapan **Terima Kasih** dan **Kartu Tiket Tamu Digital** (Kode Tiket `T-...`, Nama, Tujuan, Status: *Menunggu Konfirmasi*).
 
 ## 4. Alur Pantau Tiket (`/tiket`) & Survei Kepuasan (`/survei`)
-1. **Cek Tiket (`/tiket`):** Tamu memasukkan kode tiket `T-...` untuk melihat status persetujuan terkini, catatan disposisi pimpinan/petugas, atau menekan tombol selesai kunjungan yang mengarahkan ke pengisian survei (`/survei?isi=1&kode=T-...`).
+1. **Cek Tiket (`/tiket`):** Tamu memasukkan kode tiket `T-...` untuk melihat status persetujuan terkini dan catatan disposisi pimpinan/petugas. Saat selesai bertamu, tamu cukup menekan tombol **Selesai Kunjungan / Check-Out** (tanpa kotak penilaian singkat terpisah) untuk langsung membuka **Formulir Survei 4 Unsur** secara instan tanpa perlu mengetik ulang nomor WhatsApp.
 2. **Halaman Survei (`/survei`):**
    - Secara default menampilkan transparansi publik **Hasil Survei Kepuasan Masyarakat (IKM)**: 4 kartu KPI (Total Responden, Nilai IKM, Tingkat Kepuasan, Mutu Pelayanan), grafik donat **Data Responden Berdasarkan Generasi Usia** & proporsi **Jenis Kelamin**, serta daftar skor 4 **Unsur Pelayanan (SIGAP TAMU)**.
-   - Saat tamu selesai bertamu dan membuka modal pengisian survei (melalui tombol selesai kunjungan atau tombol **Selesai Bertamu? Isi Survei**):
-     - **Tahap 1:** Masukkan Nomor WhatsApp yang dipakai saat daftar hadir (atau otomatis termuat dari parameter `kode`), lalu pilih kunjungan yang ingin dinilai.
+   - Saat tamu datang dari tombol **Selesai Kunjungan / Check-Out** pada tiketnya sendiri (`/survei?isi=1&kode=T-...`), modal langsung menampilkan **Form Survei 4 Unsur** tanpa meminta nomor WhatsApp; sedangkan jika dibuka mandiri melalui tombol **Selesai Bertamu? Isi Survei**, tamu memasukkan Nomor WhatsApp yang dipakai saat daftar hadir terlebih dahulu:
+     - **Tahap 1 (hanya bila dibuka mandiri tanpa kode tiket):** Masukkan Nomor WhatsApp yang dipakai saat daftar hadir, lalu pilih kunjungan yang ingin dinilai.
      - **Tahap 2:** Berikan penilaian bintang 1–5 untuk 4 unsur (**Keramahan Pelayanan**, **Kecepatan Pelayanan**, **Kenyamanan Ruangan**, **Kejelasan Informasi**) dan saran/masukan (opsional).
      - **Tahap 3:** Server menyimpan ke `SURVEI_KEPUASAN` (termasuk data Jenis Kelamin & Generasi Usia tamu), otomatis mencatat `waktu_keluar` & status `SELESAI` (*Check-Out*) di `DATA_TAMU`, lalu menampilkan kartu ucapan **Terima Kasih**.
 

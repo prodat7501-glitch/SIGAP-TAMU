@@ -1,11 +1,9 @@
 'use client';
 
 import { FormEvent, Suspense, useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
-  CheckCircle2,
   Loader2,
   LogOut,
   RefreshCw,
@@ -14,20 +12,14 @@ import {
 } from 'lucide-react';
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
 import { DigitalVisitorPass } from '@/components/DigitalVisitorPass';
-import { fetchTicketStatus, submitGuestCheckout } from '@/lib/gas-api';
+import { fetchTicketStatus } from '@/lib/gas-api';
 import type { PublicTicketRecord } from '@/types/sigap';
 
 const LAST_TICKET_STORAGE_KEY = 'sigap_tamu_last_ticket';
-
-const RATING_DESCRIPTIONS: Record<number, string> = {
-  1: 'Kurang Memuaskan',
-  2: 'Perlu Perbaikan',
-  3: 'Cukup Baik',
-  4: 'Baik & Ramah',
-  5: 'Sangat Memuaskan',
-};
+const ACTIVE_SURVEY_TICKET_KEY = 'sigap_tamu_active_survey_ticket';
 
 function TicketLookupContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialParam = searchParams.get('kode') || '';
 
@@ -35,11 +27,6 @@ function TicketLookupContent() {
   const [ticket, setTicket] = useState<PublicTicketRecord | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const [rating, setRating] = useState<number>(5);
-  const [hoverRating, setHoverRating] = useState<number>(0);
-  const [checkingOut, setCheckingOut] = useState(false);
-  const [checkoutSuccessMsg, setCheckoutSuccessMsg] = useState<string | null>(null);
 
   const lookupTicket = useCallback(async (kode: string) => {
     const cleaned = kode.trim().toUpperCase();
@@ -50,7 +37,6 @@ function TicketLookupContent() {
 
     setLoading(true);
     setError(null);
-    setCheckoutSuccessMsg(null);
 
     try {
       const res = await fetchTicketStatus(cleaned);
@@ -95,28 +81,20 @@ function TicketLookupContent() {
     void lookupTicket(kodeInput);
   };
 
-  const handleCheckout = async () => {
+  const handleGoToSurvey = () => {
     if (!ticket) return;
-    setCheckingOut(true);
-    setError(null);
-    setCheckoutSuccessMsg(null);
-
-    try {
-      const res = await submitGuestCheckout(ticket.kode_tiket, rating);
-      setTicket(res.data);
-      setCheckoutSuccessMsg(res.message);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal mencatat selesai kunjungan. Mohon coba kembali.'
-      );
-    } finally {
-      setCheckingOut(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(
+          ACTIVE_SURVEY_TICKET_KEY,
+          JSON.stringify(ticket)
+        );
+      } catch {
+        // Abaikan jika sessionStorage tidak tersedia
+      }
     }
+    router.push(`/survei?isi=1&kode=${encodeURIComponent(ticket.kode_tiket)}`);
   };
-
-  const activeStars = hoverRating || rating;
 
   return (
     <SplitLayoutShell
@@ -190,92 +168,22 @@ function TicketLookupContent() {
           </div>
         )}
 
-        {checkoutSuccessMsg && (
-          <div className="no-print rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex items-start gap-2.5 text-sm text-[#15803D]">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
-            <span>{checkoutSuccessMsg}</span>
-          </div>
-        )}
-
         {ticket && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <DigitalVisitorPass ticket={ticket} />
 
-            {/* Panel Check-Out & Survei Kepuasan */}
+            {/* Tombol Selesai Kunjungan -> Langsung ke Form Survei tanpa isi WA lagi */}
             {ticket.status_kunjungan !== 'SELESAI' ? (
-              <section className="no-print sigap-card p-5 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <h2 className="font-heading text-base font-bold text-[#1C1917]">
-                      Selesai Kunjungan (Check-Out) &amp; Penilaian Singkat
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#57534E]">
-                      Berikan penilaian pelayanan lalu tekan tombol Check-Out, atau isi{' '}
-                      <Link
-                        href={`/survei?isi=1&kode=${encodeURIComponent(ticket.kode_tiket)}`}
-                        className="font-semibold text-[#7F1D1D] underline"
-                      >
-                        Survei Kepuasan Lengkap
-                      </Link>
-                      .
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-4 space-y-2.5">
-                  <span className="text-xs font-semibold text-[#292524] block">
-                    Penilaian pelayanan penerimaan tamu hari ini:
-                  </span>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-1.5">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => setRating(star)}
-                          onMouseEnter={() => setHoverRating(star)}
-                          onMouseLeave={() => setHoverRating(0)}
-                          className="p-1.5 rounded-lg hover:bg-white transition-colors cursor-pointer"
-                          aria-label={`Berikan penilaian ${star} bintang`}
-                        >
-                          <Star
-                            className={`w-7 h-7 transition-colors ${
-                              star <= activeStars
-                                ? 'fill-[#D97706] text-[#B45309]'
-                                : 'text-[#D6D3D1]'
-                            }`}
-                            strokeWidth={1.75}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                    <span className="text-xs font-semibold text-[#7F1D1D] px-2.5 py-1 rounded bg-[#FDF2F2] border border-[#F8D7DA]">
-                      {activeStars} / 5 — {RATING_DESCRIPTIONS[activeStars]}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleCheckout}
-                    disabled={checkingOut}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-[#15803D] hover:bg-[#166534] text-white border border-[#166534] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {checkingOut ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
-                        <span>Mencatat Check-Out...</span>
-                      </>
-                    ) : (
-                      <>
-                        <LogOut className="w-4 h-4" strokeWidth={1.75} />
-                        <span>Selesai Kunjungan / Check-Out</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </section>
+              <div className="no-print flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleGoToSurvey}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-[#15803D] hover:bg-[#166534] text-white border border-[#166534] shadow-xs transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Selesai Kunjungan / Check-Out</span>
+                </button>
+              </div>
             ) : (
               <section className="no-print sigap-card p-5 bg-[#FAF9F6] flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">

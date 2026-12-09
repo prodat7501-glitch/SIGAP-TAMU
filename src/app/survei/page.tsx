@@ -39,6 +39,8 @@ import {
 } from '@/lib/formatters';
 import type { PublicSurveySummary, PublicTicketRecord } from '@/types/sigap';
 
+const ACTIVE_SURVEY_TICKET_KEY = 'sigap_tamu_active_survey_ticket';
+
 const SURVEY_ASPECTS = [
   { key: 'keramahan', label: 'Keramahan Pelayanan', icon: Smile },
   { key: 'kecepatan', label: 'Kecepatan Pelayanan', icon: Zap },
@@ -223,11 +225,37 @@ function SurveiPageContent() {
   }, []);
 
   useEffect(() => {
-    if (kodeParam) {
-      setSurveyModalOpen(true);
-      setPhoneInput(kodeParam);
-      void performLookup(kodeParam);
+    if (!kodeParam) return;
+
+    const cleanedKode = kodeParam.trim().toUpperCase();
+    setSurveyModalOpen(true);
+    setPhoneInput(cleanedKode);
+
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedRaw = window.sessionStorage.getItem(ACTIVE_SURVEY_TICKET_KEY);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw) as PublicTicketRecord;
+          if (
+            parsed &&
+            String(parsed.kode_tiket || '').trim().toUpperCase() === cleanedKode
+          ) {
+            window.sessionStorage.removeItem(ACTIVE_SURVEY_TICKET_KEY);
+            setVisits([parsed]);
+            setSelectedVisit(parsed);
+            setError(null);
+            setCompletedId(null);
+            setScores({ keramahan: 0, kecepatan: 0, kenyamanan: 0, informasi: 0 });
+            setSaran('');
+            return;
+          }
+        }
+      } catch {
+        // Fallback ke pencarian server
+      }
     }
+
+    void performLookup(cleanedKode);
   }, [kodeParam, performLookup]);
 
   const handleSearch = async (e: FormEvent) => {
@@ -658,73 +686,94 @@ function SurveiPageContent() {
             </button>
 
             {!selectedVisit && !completedId && (
-              <div className="sigap-card p-6 sm:p-7 space-y-5">
-                <div className="space-y-1.5">
-                  <h2 className="font-heading text-lg font-bold text-[#1C1917] flex items-center gap-2">
-                    <Search className="w-5 h-5 text-[#7F1D1D]" strokeWidth={1.75} />
-                    <span>Cari Kunjungan Anda</span>
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
-                    Untuk mengisi survei setelah selesai bertamu, masukkan{' '}
-                    <strong>Nomor Handphone (WA)</strong> yang Anda gunakan saat
-                    mengisi daftar hadir tamu.
-                  </p>
+              searching && kodeParam ? (
+                <div className="sigap-card p-8 text-center space-y-3">
+                  <Loader2
+                    className="w-7 h-7 mx-auto animate-spin text-[#7F1D1D]"
+                    strokeWidth={1.75}
+                  />
+                  <div className="space-y-1">
+                    <p className="font-heading text-base font-bold text-[#1C1917]">
+                      Menyiapkan Formulir Survei
+                    </p>
+                    <p className="text-xs text-[#57534E]">
+                      Memuat data kunjungan untuk tiket{' '}
+                      <strong className="text-[#7F1D1D]">
+                        {kodeParam.toUpperCase()}
+                      </strong>
+                      ...
+                    </p>
+                  </div>
                 </div>
-
-                <form onSubmit={handleSearch} className="space-y-3">
-                  <div className="relative">
-                    <Phone
-                      className="w-4 h-4 text-[#78716C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      strokeWidth={1.75}
-                    />
-                    <input
-                      type="text"
-                      required
-                      value={phoneInput}
-                      onChange={(e) =>
-                        setPhoneInput(
-                          e.target.value.toUpperCase().startsWith('T-')
-                            ? e.target.value.toUpperCase()
-                            : normalizeWhatsAppInput(e.target.value)
-                        )
-                      }
-                      placeholder="Contoh: 081234567890"
-                      className="sigap-input pl-10"
-                    />
+              ) : (
+                <div className="sigap-card p-6 sm:p-7 space-y-5">
+                  <div className="space-y-1.5">
+                    <h2 className="font-heading text-lg font-bold text-[#1C1917] flex items-center gap-2">
+                      <Search className="w-5 h-5 text-[#7F1D1D]" strokeWidth={1.75} />
+                      <span>Cari Kunjungan Anda</span>
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
+                      Untuk mengisi survei setelah selesai bertamu, masukkan{' '}
+                      <strong>Nomor Handphone (WA)</strong> yang Anda gunakan saat
+                      mengisi daftar hadir tamu.
+                    </p>
                   </div>
 
-                  {error && (
-                    <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
-                      <AlertCircle
-                        className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]"
+                  <form onSubmit={handleSearch} className="space-y-3">
+                    <div className="relative">
+                      <Phone
+                        className="w-4 h-4 text-[#78716C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                         strokeWidth={1.75}
                       />
-                      <span>{error}</span>
+                      <input
+                        type="text"
+                        required
+                        value={phoneInput}
+                        onChange={(e) =>
+                          setPhoneInput(
+                            e.target.value.toUpperCase().startsWith('T-')
+                              ? e.target.value.toUpperCase()
+                              : normalizeWhatsAppInput(e.target.value)
+                          )
+                        }
+                        placeholder="Contoh: 081234567890"
+                        className="sigap-input pl-10"
+                      />
                     </div>
-                  )}
 
-                  <button
-                    type="submit"
-                    disabled={searching}
-                    className="sigap-btn-primary w-full text-sm py-3 rounded-full"
-                  >
-                    {searching ? (
-                      <>
-                        <Loader2
-                          className="w-4 h-4 animate-spin"
+                    {error && (
+                      <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
+                        <AlertCircle
+                          className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]"
                           strokeWidth={1.75}
                         />
-                        <span>Mencari Data Kunjungan...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Search className="w-4 h-4" strokeWidth={1.75} />
-                        <span>Cari Kunjungan</span>
-                      </>
+                        <span>{error}</span>
+                      </div>
                     )}
-                  </button>
-                </form>
-              </div>
+
+                    <button
+                      type="submit"
+                      disabled={searching}
+                      className="sigap-btn-primary w-full text-sm py-3 rounded-full"
+                    >
+                      {searching ? (
+                        <>
+                          <Loader2
+                            className="w-4 h-4 animate-spin"
+                            strokeWidth={1.75}
+                          />
+                          <span>Mencari Data Kunjungan...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Search className="w-4 h-4" strokeWidth={1.75} />
+                          <span>Cari Kunjungan</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
+              )
             )}
 
             {selectedVisit && !completedId && (
