@@ -24,6 +24,7 @@ import { GuestDispositionList } from '@/components/panel/GuestDispositionList';
 import { PlannedVisitsList } from '@/components/panel/PlannedVisitsList';
 import { AnalyticsReportTab } from '@/components/panel/AnalyticsReportTab';
 import { AdminSettingsTab } from '@/components/panel/AdminSettingsTab';
+import { ChangePinModal } from '@/components/panel/ChangePinModal';
 import { GuestbookForm } from '@/components/GuestbookForm';
 import { DigitalVisitorPass } from '@/components/DigitalVisitorPass';
 import type {
@@ -58,6 +59,7 @@ export default function InternalPanelPage() {
   const [assistedTicket, setAssistedTicket] = useState<PublicTicketRecord | null>(
     null
   );
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
   const [assistedPhoto, setAssistedPhoto] = useState<string | null>(null);
 
   useEffect(() => {
@@ -297,7 +299,7 @@ export default function InternalPanelPage() {
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void loadDashboard(session.token)}
@@ -309,6 +311,15 @@ export default function InternalPanelPage() {
                 strokeWidth={1.75}
               />
               <span>Muat Ulang</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowChangePinModal(true)}
+              className="sigap-btn-secondary text-xs"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
+              <span>Ubah PIN</span>
             </button>
 
             <button
@@ -536,6 +547,15 @@ export default function InternalPanelPage() {
           </>
         ) : null}
       </div>
+
+      {showChangePinModal && (
+        <ChangePinModal
+          token={session.token}
+          userName={session.user.nama_petugas}
+          userId={session.user.user_id}
+          onClose={() => setShowChangePinModal(false)}
+        />
+      )}
     </SplitLayoutShell>
   );
 }

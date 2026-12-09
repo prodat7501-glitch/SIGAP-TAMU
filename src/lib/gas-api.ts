@@ -224,3 +224,12 @@ export async function manageInternalUser(params: {
 }): Promise<GasEnvelope<InternalUser>> {
   return postGasAction<InternalUser>('manageInternalUser', params);
 }
+
+export async function changeOwnPin(params: {
+  token: string;
+  pin_lama: string;
+  pin_baru: string;
+  konfirmasi_pin?: string;
+}): Promise<GasEnvelope<{ user_id: string; nama_petugas: string; updated_at: string }>> {
+  return postGasAction('changeOwnPin', params);
+}

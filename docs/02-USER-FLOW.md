@@ -1,38 +1,46 @@
 # 02 - USER FLOW (ALUR PENGGUNAAN APLIKASI)
 
-## 1. Alur Tamu (Check-In Mandiri / Kiosk)
-1. **Landing Page:** Tamu membuka aplikasi SIGAP TAMU -> Melihat panel status kehadiran Pimpinan Instansi saat ini (misal: *"Pimpinan: Ada di Kantor"* atau *"Pimpinan: Sedang Dinas Luar"*).
-2. **Mulai Pendaftaran:** Tamu menekan tombol **"Isi Buku Tamu"**.
-3. **Input Data Kunjungan:**
-   - Nama Lengkap & NIK/NIP (opsional/sesuai kebutuhan instansi).
-   - Asal Instansi / Perusahaan / Masyarakat Umum.
-   - Nomor WhatsApp aktif.
-   - Tujuan Kunjungan: Pilih langsung **Pimpinan Instansi** (atau pejabat/bidang lain jika pimpinan sedang dinas luar).
-   - Waktu Kedatangan (otomatis terisi timestamp saat ini) & Estimasi Keperluan.
-   - Maksud dan Tujuan Kedatangan (detail singkat).
-   - Jumlah Tamu yang hadir.
-4. **Verifikasi Swafoto (Wajib Deteksi Wajah):**
-   - Aplikasi meminta izin kamera depan.
-   - Sistem memindai wajah secara real-time dengan indikator bingkai (*bounding box* halus).
-   - Jika wajah tidak terdeteksi / terlalu gelap / lebih dari 3 wajah / tertutup masker penuh -> Tombol ambil foto terkunci dengan pesan panduan natural.
-   - Jika 1 wajah terdeteksi jelas -> Tombol **"Ambil Foto"** aktif -> Preview hasil -> Konfirmasi.
-5. **Submit & Tiket Kunjungan:**
-   - Data + Foto Base64 dikirim ke Endpoint Google Apps Script.
-   - GAS menyimpan foto ke Google Drive Folder (`195nt60UsC7fRb-b387Pz3PIIlnkg9OEk`) dan mencatat baris baru di Google Sheets.
-   - Layar menampilkan **Kartu Tiket Tamu Digital** (Kode Tiket, Nama, Tujuan, Status: *Menunggu Konfirmasi*).
-6. **Check-Out Tamu:**
-   - Saat selesai bertamu, tamu atau resepsionis menekan tombol **"Selesai Kunjungan / Check-Out"** menggunakan Kode Tiket, lalu mengisi penilaian pelayanan (1–5 bintang).
+## 1. Alur Dashboard Publik (`/`)
+1. Tamu membuka aplikasi SIGAP TAMU -> Melihat Kop Resmi **KOMISI PEMILIHAN UMUM KABUPATEN GORONTALO** beserta alamat kantor (`Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto`), jam lokal WITA, status jam layanan, dan 3 kartu aksi cepat (**Daftar Hadir Tamu**, **Rencana Kunjungan**, **Survei Kepuasan**).
+2. Tamu memantau kartu **Kehadiran Pimpinan & Pejabat Hari Ini** (menampilkan pejabat yang disetujui tampil di dashboard lengkap dengan foto, nama, jabatan, NIP, dan status ringkas seperti `Ada` / `Sedang Rapat` / `Dinas Luar` / `Tidak di Tempat`).
+3. Dari kartu pejabat, tamu dapat langsung menekan tombol **Bertamu** (membuka `/buku-tamu` dengan tujuan otomatis terisi pejabat tersebut) atau **Jadwalkan** (membuka `/rencana-kunjungan` dengan tujuan otomatis terisi).
+4. Di bagian bawah tersedia tab analitik publik (Tren Kunjungan, Maksud & Kategori, serta Jumlah Per Tujuan) dengan pembaruan latar belakang senyap (*silent background refresh*) setiap 2 menit.
 
-## 2. Alur Pimpinan / Sekretaris (Manajemen Kehadiran & Disposisi)
-1. **Login Panel Internal:** Masuk menggunakan PIN/Kredensial Pimpinan atau Sekretaris.
-2. **Update Status Kehadiran:**
-   - Memilih status: `ADA_DI_KANTOR`, `SEDANG_RAPAT`, `DINAS_LUAR`, atau `TIDAK_DI_TEMPAT`.
-   - Menambahkan keterangan singkat untuk publik (contoh: *"Dapat ditemui hingga pukul 15.00 WITA"* atau *"Diwakili oleh Sekretaris"*).
-3. **Respon Tamu Masuk:**
-   - Melihat kartu daftar tamu yang menargetkan Pimpinan lengkap dengan foto swafoto dan maksud tujuan.
-   - Memilih tindakan: **Silakan Masuk (Disetujui)**, **Mohon Menunggu (Antre)**, atau **Dialihkan ke Pejabat Lain** (dengan catatan).
+## 2. Alur Rencana Kunjungan (`/rencana-kunjungan`)
+1. **Langkah 1 (Identitas & Kontak):** Memilih jenis tamu (**Eksternal** / **Internal**), mengisi jumlah rombongan, **Jenis Kelamin**, **Generasi Usia**, Nomor WhatsApp, Email (opsional), Nama Lengkap, NIK/NIP (opsional), Asal Instansi, dan Alamat (opsional).
+2. **Langkah 2 (Jadwal & Tujuan):** Memilih Tanggal & Perkiraan Jam Kunjungan, memilih **Tujuan Kunjungan** (default `-- Pilih --`; saat pejabat dipilih muncul kartu pratinjau Foto, Nama & Jabatan; jika memilih `Lainnya` muncul kartu petunjuk dan kolom isian manual; tersedia juga panel bantuan Tupoksi), memilih **Maksud Kunjungan** (11 pilihan + `Lainnya` manual), mengisi Topik Kunjungan, dan mencentang persetujuan Kebijakan Privasi (`/privasi`).
+3. **Konfirmasi:** Server menyimpan ke sheet `RENCANA_KUNJUNGAN` dan menampilkan kartu **Terima Kasih** beserta kode rencana (`R-...`) yang dapat digunakan saat tiba di kantor.
 
-## 3. Alur Resepsionis (Monitoring Lobi)
-1. Memantau daftar tamu aktif hari ini (Status: *Menunggu*, *Sedang Bertamu*, *Selesai*).
-2. Membantu *Check-In* atau *Check-Out* tamu.
-3. Melihat log audit seluruh kunjungan.
+## 3. Alur Daftar Hadir Tamu / Check-In (`/buku-tamu`)
+1. **Opsional Isi Otomatis:** Jika tamu sudah memiliki kode rencana kunjungan (`R-...`), cukup masukkan kode tersebut dan klik **Isi Otomatis** agar seluruh data identitas, demografi, tujuan, dan keperluan terisi otomatis.
+2. **Langkah 1 (Identitas & Kontak):** Mengisi/memeriksa Jenis Tamu, Jumlah Rombongan, **Jenis Kelamin**, **Generasi Usia**, Nomor WhatsApp, Nama Lengkap, NIK/NIP (opsional), dan Asal Instansi.
+3. **Langkah 2 (Tujuan & Keperluan):** Memilih **Tujuan Kunjungan** (default `-- Pilih --`, muncul pratinjau Foto/Nama/Jabatan pejabat terpilih atau kotak petunjuk jika `Lainnya`), memilih **Maksud Kunjungan** (11 opsi + `Lainnya`), menguraikan Topik/Keperluan, dan menyetujui Kebijakan Privasi.
+4. **Langkah 3 (Verifikasi Swafoto Wajib Deteksi Wajah):**
+   - Aplikasi meminta izin kamera depan (*live camera*, tanpa tombol unggah berkas).
+   - MediaPipe memindai wajah secara real-time (kepercayaan $\ge 80\%$, proporsi wajah $\ge 12\%$, pencahayaan memadai).
+   - Jika wajah belum valid, tombol **Ambil Foto** terkunci dengan pesan panduan natural.
+   - Jika 1 wajah valid terdeteksi, tombol aktif -> Preview hasil -> Klik **Kirim Daftar Hadir**.
+5. **Submit & Kartu Tiket:**
+   - GAS menyimpan foto ke Google Drive Folder (`195nt60UsC7fRb-b387Pz3PIIlnkg9OEk` sub-folder bulanan `SIGAP_TAMU_FOTO_YYYY-MM`) dan mencatat baris baru ke `DATA_TAMU`.
+   - Layar menampilkan ucapan **Terima Kasih** dan **Kartu Tiket Tamu Digital** (Kode Tiket `T-...`, Nama, Tujuan, Status: *Menunggu Konfirmasi*).
+
+## 4. Alur Pantau Tiket (`/tiket`) & Survei Kepuasan (`/survei`)
+1. **Cek Tiket (`/tiket`):** Tamu memasukkan kode tiket `T-...` untuk melihat status persetujuan terkini, catatan disposisi pimpinan/petugas, atau menekan tombol selesai kunjungan yang mengarahkan ke pengisian survei (`/survei?isi=1&kode=T-...`).
+2. **Halaman Survei (`/survei`):**
+   - Secara default menampilkan transparansi publik **Hasil Survei Kepuasan Masyarakat (IKM)**: 4 kartu KPI (Total Responden, Nilai IKM, Tingkat Kepuasan, Mutu Pelayanan), grafik donat **Data Responden Berdasarkan Generasi Usia** & proporsi **Jenis Kelamin**, serta daftar skor 4 **Unsur Pelayanan (SIGAP TAMU)**.
+   - Saat tamu selesai bertamu dan membuka modal pengisian survei (melalui tombol selesai kunjungan atau tombol **Selesai Bertamu? Isi Survei**):
+     - **Tahap 1:** Masukkan Nomor WhatsApp yang dipakai saat daftar hadir (atau otomatis termuat dari parameter `kode`), lalu pilih kunjungan yang ingin dinilai.
+     - **Tahap 2:** Berikan penilaian bintang 1–5 untuk 4 unsur (**Keramahan Pelayanan**, **Kecepatan Pelayanan**, **Kenyamanan Ruangan**, **Kejelasan Informasi**) dan saran/masukan (opsional).
+     - **Tahap 3:** Server menyimpan ke `SURVEI_KEPUASAN` (termasuk data Jenis Kelamin & Generasi Usia tamu), otomatis mencatat `waktu_keluar` & status `SELESAI` (*Check-Out*) di `DATA_TAMU`, lalu menampilkan kartu ucapan **Terima Kasih**.
+
+## 5. Alur Panel Internal (`/panel`)
+1. **Login PIN:** Petugas/pejabat masuk menggunakan PIN unik (minimal 6 digit, diverifikasi SHA-256). Server menerbitkan token sesi 12 jam yang memuat `role` dan `id_pejabat`.
+2. **Banner Cakupan Akses & Tab Operasional:**
+   - **Pimpinan / Pejabat Individu (`PIMPINAN` / `PEJABAT`):** Hanya melihat & mengelola status kehadirannya sendiri, serta tamu/rencana kunjungan yang ditujukan kepada dirinya sendiri.
+   - **Sekretaris Pimpinan (`SEKRETARIS`):** Hanya melihat seluruh tamu & rencana kunjungan jajaran Pimpinan, mengelola status kehadiran Pimpinan, serta dapat membantu input tamu.
+   - **Front Office (`RESEPSIONIS`):** Melihat seluruh tamu & rencana kunjungan (termasuk tujuan `Lainnya`), mengarahkan/mengalihkan tujuan ke pejabat yang tepat (`Arahkan / Alihkan Tujuan`), membantu input tamu, dan mengatur kehadiran semua pejabat.
+   - **Super Admin (`SUPER_ADMIN`):** Semua akses Front Office ditambah tab **Pejabat & Akun** untuk menambah/mengedit/menghapus profil & foto pejabat serta mengelola akun/PIN internal.
+3. **Ubah PIN Mandiri (Semua Role):**
+   - Setiap user yang sudah login dapat menekan tombol **Ubah PIN** di bilah atas panel.
+   - Memasukkan **PIN Lama**, **PIN Baru** (6–24 karakter tanpa spasi), dan **Ulangi PIN Baru**.
+   - Server memverifikasi PIN lama dan memastikan PIN baru belum dipakai akun lain, lalu menyimpan hash SHA-256 baru. Jika lupa PIN, Super Admin dapat meresetnya melalui tab **Pejabat & Akun**.

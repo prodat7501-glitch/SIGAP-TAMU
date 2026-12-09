@@ -506,6 +506,13 @@ function doPost(e) {
           handleManageInternalUser_(payload)
         );
 
+      case 'changeOwnPin':
+        var userChangePin = requireAuth_(payload.token, VALID_ROLES);
+        return jsonSuccess_(
+          'PIN akses Anda berhasil diperbarui. Gunakan PIN baru saat masuk berikutnya.',
+          handleChangeOwnPin_(payload, userChangePin)
+        );
+
       default:
         return jsonError_('Aksi "' + action + '" tidak dikenali oleh server.');
     }
@@ -2019,6 +2026,21 @@ function handleManageInternalUser_(payload) {
   var sheet = ss.getSheetByName(CONFIG.SHEETS.USERS_INTERNAL);
   var data = sheet.getDataRange().getValues();
 
+  if (pinBaru) {
+    if (pinBaru.length < 6 || pinBaru.length > 24 || /\s/.test(pinBaru)) {
+      throw new Error('PIN akses harus terdiri dari 6 hingga 24 karakter tanpa spasi.');
+    }
+    var candidateHash = sha256Hex_(pinBaru);
+    for (var chk = 1; chk < data.length; chk++) {
+      var rowUid = String(data[chk][0] || '').trim().toUpperCase();
+      if (userId && rowUid === userId) continue;
+      var rowStored = String(data[chk][3] || '').trim();
+      if (rowStored && (rowStored === candidateHash || rowStored === pinBaru)) {
+        throw new Error('PIN tersebut sudah digunakan oleh akun lain. Mohon gunakan kombinasi PIN yang berbeda.');
+      }
+    }
+  }
+
   if (userId) {
     for (var r = 1; r < data.length; r++) {
       if (String(data[r][0]).trim().toUpperCase() === userId) {
@@ -2066,6 +2088,81 @@ function handleManageInternalUser_(payload) {
     status_aktif: statusAktif,
     id_pejabat: idPejabatTautan
   };
+}
+
+function handleChangeOwnPin_(payload, currentUser) {
+  var pinLama = String(payload.pin_lama || '').trim();
+  var pinBaru = String(payload.pin_baru || '').trim();
+  var konfirmasiPin = String(payload.konfirmasi_pin || '').trim();
+
+  if (!pinLama) {
+    throw new Error('Mohon masukkan PIN lama Anda terlebih dahulu.');
+  }
+  if (!pinBaru || pinBaru.length < 6 || pinBaru.length > 24 || /\s/.test(pinBaru)) {
+    throw new Error('PIN baru harus terdiri dari 6 hingga 24 karakter tanpa spasi.');
+  }
+  if (konfirmasiPin && konfirmasiPin !== pinBaru) {
+    throw new Error('Konfirmasi PIN baru tidak cocok.');
+  }
+  if (pinBaru === pinLama) {
+    throw new Error('PIN baru harus berbeda dari PIN lama Anda.');
+  }
+
+  var lock = LockService.getScriptLock();
+  var acquired = lock.tryLock(20000);
+  if (!acquired) {
+    throw new Error('Sistem sedang sibuk. Mohon coba kembali beberapa saat lagi.');
+  }
+
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(CONFIG.SHEETS.USERS_INTERNAL);
+    var data = sheet.getDataRange().getValues();
+    var targetUserId = String(currentUser.user_id || '').trim().toUpperCase();
+    var oldHash = sha256Hex_(pinLama);
+    var newHash = sha256Hex_(pinBaru);
+    var targetRowIndex = -1;
+
+    for (var i = 1; i < data.length; i++) {
+      var rowUid = String(data[i][0] || '').trim().toUpperCase();
+      if (rowUid === targetUserId) {
+        var isActive = data[i][4] === true || String(data[i][4]).toUpperCase() === 'TRUE';
+        if (!isActive) {
+          throw new Error('Akun Anda saat ini tidak aktif.');
+        }
+        var currentStored = String(data[i][3] || '').trim();
+        if (currentStored !== oldHash && currentStored !== pinLama) {
+          throw new Error('PIN lama yang Anda masukkan tidak sesuai.');
+        }
+        targetRowIndex = i + 1;
+        break;
+      }
+    }
+
+    if (targetRowIndex === -1) {
+      throw new Error('Data akun Anda tidak ditemukan di sistem.');
+    }
+
+    for (var j = 1; j < data.length; j++) {
+      var otherUid = String(data[j][0] || '').trim().toUpperCase();
+      if (otherUid === targetUserId) continue;
+      var otherStored = String(data[j][3] || '').trim();
+      if (otherStored && (otherStored === newHash || otherStored === pinBaru)) {
+        throw new Error('PIN baru tidak dapat digunakan karena sudah dipakai oleh akun lain. Mohon pilih kombinasi lain.');
+      }
+    }
+
+    sheet.getRange(targetRowIndex, 4).setValue(newHash);
+    SpreadsheetApp.flush();
+
+    return {
+      user_id: targetUserId,
+      nama_petugas: currentUser.nama_petugas,
+      updated_at: new Date().toISOString()
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**

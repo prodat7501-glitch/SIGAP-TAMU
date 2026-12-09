@@ -12,3 +12,32 @@
   "message": "Pesan natural dalam Bahasa Indonesia",
   "data": { ... }
 }
+```
+- Autentikasi panel internal menggunakan token bertanda tangan HMAC-SHA256 (`token`) yang berlaku 12 jam dan memuat `user_id`, `nama_petugas`, `role`, dan `id_pejabat`.
+
+## 2. Daftar Endpoint Publik (Tanpa Token)
+| Action (`POST` / `GET`) | Payload Utama | Fungsi & Output |
+|---|---|---|
+| `ping` (`GET`) | — | Health check layanan GAS & timestamp server. |
+| `getPublicStatus` / `getPublicDashboard` (`GET`/`POST`) | `start_date?`, `end_date?` | Memuat status kehadiran pimpinan & daftar pejabat lengkap (`daftar_pejabat`), metrik KPI publik, tren kunjungan mingguan, distribusi maksud & tujuan kunjungan, dan ringkasan kepuasan (tanpa membocorkan WA/NIK tamu). |
+| `submitGuestCheckIn` (`POST`) | `nama_tamu`, `asal_instansi`, `no_whatsapp`, `tujuan_pejabat`, `kategori_keperluan`, `maksud_tujuan`, `jumlah_rombongan`, `jenis_kelamin`, `generasi_usia`, `foto_base64`, `skor_deteksi_wajah`, `kode_rencana?`, `nik_atau_identitas?` | Validasi data & skor wajah ($\ge 0.80$), simpan swafoto ke Drive (`SIGAP_TAMU_FOTO_YYYY-MM`), tulis baris ke `DATA_TAMU` dengan `LockService`, tandai `RENCANA_KUNJUNGAN` menjadi `HADIR` bila ada `kode_rencana`, dan kembalikan data tiket publik (`T-...`). |
+| `submitPlannedVisit` (`POST`) | `tanggal_rencana`, `jam_rencana`, `jenis_tamu`, `nama_tamu`, `asal_instansi`, `no_whatsapp`, `tujuan_pejabat`, `kategori_keperluan`, `maksud_tujuan`, `jumlah_rombongan`, `jenis_kelamin`, `generasi_usia`, `alamat?`, `email?`, `nik_atau_identitas?` | Menyimpan rencana kunjungan baru ke `RENCANA_KUNJUNGAN` dan mengembalikan kode rencana (`R-...`). |
+| `lookupPlannedVisit` (`POST`) | `kode_rencana` | Mencari data rencana kunjungan untuk fitur **Isi Otomatis** di `/buku-tamu` (seluruh field dikonversi aman ke `String`). |
+| `getTicketStatus` (`GET`/`POST`) | `kode_tiket` | Mengembalikan status tiket tersanitasi (nama tersamarkan/aman, status disposisi, catatan pimpinan, waktu masuk/keluar). |
+| `checkoutGuest` (`POST`) | `kode_tiket`, `rating_layanan?` | Mencatat `waktu_keluar` dan mengubah `status_kunjungan` menjadi `SELESAI`. |
+| `findVisitsForSurvey` (`POST`) | `no_whatsapp` atau `kode_tiket` | Menemukan daftar kunjungan milik tamu berdasarkan nomor WA / kode tiket beserta status apakah survei sudah diisi. |
+| `submitSurvey` (`POST`) | `kode_tiket`, `skor_keramahan`, `skor_kecepatan`, `skor_kenyamanan`, `skor_informasi`, `saran_masukan?` | Menyimpan penilaian 4 unsur + demografi (`jenis_kelamin`, `generasi_usia`) ke `SURVEI_KEPUASAN`, memperbarui `rating_layanan` & otomatis melakukan *Check-Out* (`SELESAI`) di `DATA_TAMU`. |
+| `getPublicSurveySummary` (`GET`/`POST`) | — | Mengembalikan ringkasan publik IKM: total responden, nilai rata-rata, tingkat kepuasan (%), kode & label mutu (A/B/C/D), demografi `per_jenis_kelamin`, `per_generasi`, dan 4 `unsur_pelayanan`. |
+
+## 3. Daftar Endpoint Panel Internal (Wajib Autentikasi)
+| Action (`POST`) | Role Diizinkan | Payload Utama | Fungsi & Otorisasi |
+|---|---|---|---|
+| `loginInternal` | Publik (verifikasi PIN) | `pin` | Memverifikasi PIN (SHA-256) pada `USERS_INTERNAL` aktif, mengembalikan `{ user, token, expires_in_hours }`. |
+| `getDashboardData` | Semua Role Aktif | `token` | Mengembalikan `daftar_tamu`, `daftar_rencana`, `daftar_survei`, `statistik` yang **sudah disaring di server sesuai hak akses role**, `daftar_pejabat` (penuh untuk opsi pengalihan), serta `daftar_pejabat_kelola` (hanya pejabat yang boleh diubah status kehadirannya oleh user). |
+| `updateLeaderStatus` | Semua Role Aktif (cek target) | `token`, `id_pejabat`, `status_kehadiran`, `keterangan_publik`, `tampil_dashboard?` | Memperbarui kehadiran pejabat jika diizinkan (`PIMPINAN`/`PEJABAT` hanya diri sendiri; `SEKRETARIS` hanya pejabat Pimpinan; `RESEPSIONIS`/`SUPER_ADMIN` semua pejabat + hak ubah `tampil_dashboard`). |
+| `updateGuestDisposition` | Semua Role Aktif (cek target) | `token`, `kode_tiket`, `status_kunjungan`, `catatan_pimpinan?`, `tujuan_pejabat?` | Memperbarui disposisi tamu jika tamu berada dalam cakupan akses user. Bila `tujuan_pejabat` diubah (pengalihan / pengarahan oleh Front Office), tamu langsung berpindah ke inbox pejabat tujuan baru. |
+| `updatePlannedVisitStatus` | Semua Role Aktif (cek target) | `token`, `kode_rencana`, `status_rencana`, `catatan_petugas?`, `tujuan_pejabat?` | Menyetujui / menjadwalkan ulang / mengarahkan ulang tujuan rencana kunjungan sesuai cakupan akses user. |
+| `changeOwnPin` | Semua Role Aktif | `token`, `pin_lama`, `pin_baru`, `konfirmasi_pin?` | Memungkinkan setiap user mengganti PIN pribadinya sendiri setelah verifikasi `pin_lama` dan pengecekan agar `pin_baru` unik (tidak dipakai akun lain). |
+| `manageOfficial` | `SUPER_ADMIN` | `token`, `mode` (`upsert`/`delete`), `id_pejabat?`, `nama_pejabat`, `jabatan`, `nip_pejabat?`, `fungsi_tupoksi?`, `foto_base64?`, `url_foto_pejabat?`, `hapus_foto?`, `tampil_dashboard?` | Mengelola master pejabat di `STATUS_PIMPINAN`, menyimpan potret ke folder Drive `SIGAP_TAMU_FOTO_PEJABAT`, dan mempertahankan foto lama saat mengedit profil tanpa unggah ulang foto. |
+| `getUsersInternal` | `SUPER_ADMIN` | `token` | Mengembalikan seluruh akun di `USERS_INTERNAL` (tanpa mengekspos hash PIN). |
+| `manageInternalUser` | `SUPER_ADMIN` | `token`, `user_id?`, `nama_petugas`, `role`, `pin_akses?`, `status_aktif?`, `id_pejabat?` | Membuat/mengubah akun internal, menautkan `id_pejabat` (wajib untuk `PIMPINAN`/`PEJABAT`), mengecek keunikan PIN, dan mereset PIN user. |

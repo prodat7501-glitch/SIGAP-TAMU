@@ -1,37 +1,45 @@
 # 01 - PRODUCT REQUIREMENTS DOCUMENT (PRD)
 **Nama Aplikasi:** SIGAP TAMU (Sistem Informasi Gerbang Administrasi Pelayanan Tamu)
+**Instansi:** Komisi Pemilihan Umum (KPU) Kabupaten Gorontalo — Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto
 **Arsitektur Deployment:**
-- **Frontend:** Web App (Next.js / React + Vite) -> Push ke GitHub -> Deploy via Vercel.
+- **Frontend:** Next.js 15 (App Router) + React + TypeScript + Tailwind CSS v4 -> Push ke GitHub (`https://github.com/prodat7501-glitch/SIGAP-TAMU.git`, branch `main`) -> Auto-Deploy via Vercel.
 - **Backend & Database:** Google Apps Script (GAS) Web App + Google Sheets + Google Drive.
 - **Endpoint GAS Aktif:** `https://script.google.com/macros/s/AKfycbzdBKLCxgidgRLoKqDMWOv3-PK5SQm6Es8BGIghmfOYCiMjEuvfeKS2extjEebNEVuh6Q/exec`
 - **Target Folder Penyimpanan Foto & Berkas (Google Drive ID):** `195nt60UsC7fRb-b387Pz3PIIlnkg9OEk`
 
 ## 1. Latar Belakang & Tujuan
-SIGAP TAMU adalah sistem resepsionis digital dan manajemen kunjungan tamu instansi yang menggantikan buku tamu manual. Aplikasi ini memastikan transparansi ketersediaan pimpinan di kantor, memverifikasi identitas visual tamu secara akurat melalui deteksi wajah real-time, serta meneruskan permohonan audiensi/kunjungan langsung ke Pimpinan Instansi atau Sekretaris/Ajudan.
+SIGAP TAMU adalah sistem resepsionis digital, penjadwalan kunjungan, dan survei kepuasan pelayanan tamu pada **KPU Kabupaten Gorontalo** yang menggantikan buku tamu manual. Aplikasi ini memastikan transparansi ketersediaan pimpinan & pejabat secara langsung, memverifikasi identitas visual tamu melalui deteksi wajah real-time, menyediakan formulir rencana kunjungan serta survei Indeks Kepuasan Masyarakat (IKM), serta mengatur hak akses disposisi tamu secara terisolasi per pejabat tujuan.
 
 ## 2. Role & Hak Akses Pengguna
-1. **Tamu / Pengunjung (Public Kiosk / Mobile Web):**
-   - Melihat status kehadiran pimpinan secara real-time (Ada di Tempat / Rapat / Dinas Luar / Tidak di Tempat).
-   - Mengisi formulir buku tamu digital.
-   - Melakukan swafoto wajib dengan validasi deteksi wajah.
-   - Mendapatkan Kode Tiket Kunjungan (QR/Kode Booking) & memantau status persetujuan kunjungan.
-   - Melakukan *Check-Out* (Selesai Kunjungan) & mengisi survei kepuasan singkat.
-2. **Resepsionis / Petugas Piket (Front Desk Admin):**
-   - Memverifikasi kedatangan tamu di lokasi.
-   - Membantu input tamu (jika tamu kesulitan menggunakan perangkat).
-   - Mencetak/menampilkan kartu akses digital tamu.
-   - Memperbarui status kehadiran pimpinan atas arahan sekretariat.
-3. **Pimpinan Instansi & Sekretaris/Ajudan (Executive Dashboard):**
-   - Mengubah status kehadiran pimpinan secara real-time (1-klik toggle + catatan singkat).
-   - Menerima notifikasi/daftar tamu yang meminta bertemu langsung.
-   - Memberikan disposisi/keputusan cepat: **Terima Tamu**, **Jadwalkan Ulang**, atau **Delegasikan ke Pejabat Terkait**.
-4. **Super Admin:**
-   - Mengelola daftar Pejabat/Tujuan Kunjungan, konfigurasi sistem, dan mengunduh laporan rekapitulasi kunjungan (CSV/PDF).
+1. **Tamu / Pengunjung (Publik / Kiosk / Mobile Web):**
+   - Melihat dashboard publik: jam layanan & jam lokal WITA, ringkasan KPI kunjungan, daftar pejabat/pimpinan yang tampil di dashboard (foto, nama lengkap, jabatan, NIP, dan status kehadiran), serta grafik statistik kunjungan publik.
+   - Mengajukan **Rencana Kunjungan** sebelum tiba di kantor dan memperoleh kode rencana (`R-...`) untuk mempercepat isi daftar hadir.
+   - Mengisi **Daftar Hadir Tamu** (Buku Tamu Digital) lengkap dengan jenis kelamin, generasi usia, tujuan kunjungan, maksud kunjungan, persetujuan privasi, serta swafoto wajib berdeteksi wajah.
+   - Mendapatkan **Kartu Tiket Tamu Digital** (`T-...`), memantau status disposisi kunjungan di halaman **Cek Tiket**, melakukan *Check-Out*, dan mengisi **Survei Kepuasan (4 unsur pelayanan)**.
+   - Melihat transparansi publik hasil **Indeks Kepuasan Masyarakat (IKM)** beserta demografi responden berdasarkan Generasi Usia dan Jenis Kelamin.
+2. **Pimpinan / Komisioner (`PIMPINAN`) & Pejabat / Kepala Bagian (`PEJABAT`) — Tertaut `id_pejabat`:**
+   - **Hanya melihat** tamu, rencana kunjungan, dan statistik yang ditujukan kepada **dirinya sendiri**.
+   - Mengubah status kehadiran **dirinya sendiri** secara langsung (`ADA_DI_KANTOR`, `SEDANG_RAPAT`, `DINAS_LUAR`, `TIDAK_DI_TEMPAT`) beserta keterangan publik.
+   - Memberikan disposisi atas tamu yang menuju kepadanya: **Silakan Masuk**, **Mohon Menunggu**, **Alihkan ke Pejabat Lain**, **Jadwalkan Ulang**, atau **Tandai Selesai (Check-Out)**.
+   - Mengganti PIN akses pribadinya secara mandiri melalui menu **Ubah PIN**.
+3. **Sekretaris Pimpinan (`SEKRETARIS`):**
+   - **Hanya melihat** seluruh tamu, rencana kunjungan, dan statistik yang ditujukan kepada **jajaran Pimpinan** (pejabat yang tampil di dashboard publik serta tujuan `"Pimpinan Instansi"`).
+   - Mengelola status kehadiran seluruh jajaran Pimpinan.
+   - Memberikan disposisi tamu Pimpinan, mengelola rencana kunjungan Pimpinan, membantu pendaftaran tamu (*Bantu Input Tamu*), dan mengganti PIN akses pribadinya secara mandiri.
+4. **Front Office / Resepsionis (`RESEPSIONIS`):**
+   - Melihat **seluruh** tamu dan rencana kunjungan dari semua tujuan (termasuk yang memilih tujuan **`Lainnya`**).
+   - Mengarahkan / mengalihkan tujuan kunjungan tamu maupun rencana kunjungan ke pejabat yang tepat agar langsung masuk ke daftar pejabat tujuan.
+   - Membantu pendaftaran tamu di meja depan (*Bantu Input Tamu*), memantau check-in/check-out, mengelola status kehadiran semua pejabat dan pengaturan tampil di dashboard, serta mengganti PIN akses pribadinya secara mandiri.
+5. **Super Admin (`SUPER_ADMIN`):**
+   - Memiliki seluruh hak akses Front Office.
+   - Mengelola master **Pejabat / Tujuan Kunjungan** (Nama, NIP, Jabatan, Tupoksi, Foto Pejabat ke Google Drive, dan opsi tampil di dashboard).
+   - Mengelola **Akun & PIN Panel Internal** (membuat/mengubah akun, menautkan akun ke `id_pejabat`, mengaktifkan/menonaktifkan akun, serta mereset PIN jika ada pengguna lupa PIN).
+   - Mengganti PIN akses pribadinya secara mandiri serta mengunduh laporan rekapitulasi kunjungan (CSV / Cetak Laporan).
 
-## 3. Ruang Lingkup Fitur Utama (Standar Pelayanan Tamu Global)
-1. **Live Executive Presence Board:** Papan status kehadiran pimpinan di halaman utama yang informatif tanpa membocorkan detail agenda rahasia.
-2. **Smart Digital Guestbook:** Formulir pendaftaran kunjungan terstruktur dengan pilihan tujuan langsung ke Pimpinan atau Bidang terkait, keperluan, jumlah rombongan, dan nomor WhatsApp aktif.
-3. **AI Face-Detection Selfie Capture:** Kamera wajib di browser (WebRTC + MediaPipe/face-api.js) yang mendeteksi keberadaan wajah manusia secara nyata sebelum tombol "Ambil Foto & Kirim" aktif (mencegah foto langit-langit, lantai, benda mati, atau layar kosong).
-4. **Digital Visitor Pass & Check-Out System:** Kode tiket unik untuk setiap kunjungan guna mencatat durasi kunjungan (*Check-In* hingga *Check-Out*).
-5. **Executive Triage & Disposition:** Panel khusus pimpinan/sekretaris untuk merespons tamu yang menunggu di lobi.
-6. **Dashboard Analitik & Log Kunjungan:** Statistik jumlah tamu harian/bulanan, rata-rata durasi tunggu, dan ekspor laporan.
+## 3. Ruang Lingkup Fitur Utama
+1. **Executive Bento Portal & Live Presence Board:** Tampilan utama dengan Top-Header Charcoal-Maroon, Kop resmi KPU Kabupaten Gorontalo, jam WITA live, 3 kartu aksi cepat, 4 KPI, kartu profil pejabat 3 kolom simetris (foto 68px, jabatan utuh, badge status ringkas `Ada`, tombol langsung `Bertamu` & `Jadwalkan`), *silent background refresh* tiap 2 menit, dan responsif penuh di layar ponsel (termasuk *mobile bottom navigation bar*).
+2. **Rencana Kunjungan & Auto-Fill Daftar Hadir:** Wizard 2 langkah untuk pendaftaran jadwal kunjungan sebelumnya (dengan kode `R-...`) yang dapat ditarik otomatis pada halaman Daftar Hadir Tamu.
+3. **Smart Digital Guestbook & AI Face-Detection Selfie Capture:** Wizard 3 langkah dengan data demografi (Jenis Kelamin & Generasi Usia), kartu pratinjau foto/jabatan pejabat terpilih, panduan Tupoksi, 11 opsi Maksud Kunjungan (+ `Lainnya`), petunjuk tujuan `Lainnya`, serta validasi deteksi wajah real-time via `@mediapipe/tasks-vision` (tanpa unggah file).
+4. **Digital Visitor Pass, Check-Out & Ucapan Terima Kasih:** Tiket kunjungan digital, halaman pantau status `/tiket`, serta kartu ucapan terima kasih terpadu setelah Rencana Kunjungan, Daftar Hadir, dan Survei.
+5. **Transparansi Survei IKM & Demografi Responden:** Halaman `/survei` menampilkan nilai IKM, mutu pelayanan (A/B/C/D), grafik donat **Generasi Usia**, proporsi **Jenis Kelamin**, rincian 4 Unsur Pelayanan SIGAP TAMU, serta modal pengisian survei berbasis nomor WhatsApp / kode tiket yang otomatis mencatat *Check-Out*.
+6. **Panel Internal Berbasis Peran (RBAC) & Manajemen PIN Mandiri:** Akses panel `/panel` menggunakan PIN unik terenkripsi SHA-256 dengan isolasi data di server, fitur pengarahan tujuan oleh Front Office, manajemen master pejabat & akun oleh Super Admin, serta tombol **Ubah PIN** mandiri di setiap akun.
