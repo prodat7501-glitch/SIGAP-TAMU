@@ -44,95 +44,97 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.font-heading {
-  font-family: "Merriweather", Georgia, Cambria, "Times New Roman", serif;
-}
+@layer components {
+  .font-heading {
+    font-family: "Merriweather", Georgia, Cambria, "Times New Roman", serif;
+  }
 
-.font-ui {
-  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
-}
+  .font-ui {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  }
 
-.sigap-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E7E5E4;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.08);
-}
+  .sigap-card {
+    background-color: #FFFFFF;
+    border: 1px solid #E7E5E4;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.08);
+  }
 
-.sigap-input {
-  width: 100%;
-  background-color: #FFFFFF;
-  border: 1px solid #D6D3D1;
-  border-radius: 8px;
-  padding: 0.625rem 0.875rem;
-  font-size: 0.9375rem;
-  color: #1C1917;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
+  .sigap-input {
+    width: 100%;
+    background-color: #FFFFFF;
+    border: 1px solid #D6D3D1;
+    border-radius: 8px;
+    padding: 0.625rem 0.875rem;
+    font-size: 0.9375rem;
+    color: #1C1917;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
 
-.sigap-input::placeholder {
-  color: #A8A29E;
-}
+  .sigap-input::placeholder {
+    color: #A8A29E;
+  }
 
-.sigap-input:focus {
-  outline: none;
-  border-color: #7F1D1D;
-  box-shadow: 0 0 0 3px rgba(127, 29, 29, 0.12);
-}
+  .sigap-input:focus {
+    outline: none;
+    border-color: #7F1D1D;
+    box-shadow: 0 0 0 3px rgba(127, 29, 29, 0.12);
+  }
 
-.sigap-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  background-color: #7F1D1D;
-  color: #FFFFFF;
-  font-weight: 600;
-  font-size: 0.9375rem;
-  padding: 0.6875rem 1.25rem;
-  border-radius: 8px;
-  border: 1px solid #631414;
-  cursor: pointer;
-  transition: background-color 150ms ease, transform 100ms ease, opacity 150ms ease;
-}
+  .sigap-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #7F1D1D;
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    padding: 0.6875rem 1.25rem;
+    border-radius: 8px;
+    border: 1px solid #631414;
+    cursor: pointer;
+    transition: background-color 150ms ease, transform 100ms ease, opacity 150ms ease;
+  }
 
-.sigap-btn-primary:hover:not(:disabled) {
-  background-color: #881337;
-}
+  .sigap-btn-primary:hover:not(:disabled) {
+    background-color: #881337;
+  }
 
-.sigap-btn-primary:active:not(:disabled) {
-  transform: translateY(1px);
-}
+  .sigap-btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
 
-.sigap-btn-primary:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
-}
+  .sigap-btn-primary:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
 
-.sigap-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  background-color: #FFFFFF;
-  color: #292524;
-  font-weight: 600;
-  font-size: 0.875rem;
-  padding: 0.625rem 1rem;
-  border-radius: 8px;
-  border: 1px solid #D6D3D1;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
+  .sigap-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #FFFFFF;
+    color: #292524;
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 0.625rem 1rem;
+    border-radius: 8px;
+    border: 1px solid #D6D3D1;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
 
-.sigap-btn-secondary:hover:not(:disabled) {
-  background-color: #F5F5F4;
-  border-color: #A8A29E;
-}
+  .sigap-btn-secondary:hover:not(:disabled) {
+    background-color: #F5F5F4;
+    border-color: #A8A29E;
+  }
 
-.sigap-btn-secondary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  .sigap-btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
 /* Gaya Cetak Dokumen / Kartu Tamu Resmi */

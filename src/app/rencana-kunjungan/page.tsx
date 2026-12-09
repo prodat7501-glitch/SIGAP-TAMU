@@ -530,7 +530,7 @@ export default function RencanaKunjunganPage() {
                             setNoWhatsapp(normalizeWhatsAppInput(e.target.value))
                           }
                           placeholder="Contoh: 081234567890"
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                       <p className="text-[11px] text-[#78716C]">
@@ -557,7 +557,7 @@ export default function RencanaKunjunganPage() {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="nama@instansi.go.id"
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                     </div>
@@ -581,7 +581,7 @@ export default function RencanaKunjunganPage() {
                           value={namaTamu}
                           onChange={(e) => setNamaTamu(e.target.value)}
                           placeholder="Nama lengkap pengunjung"
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                     </div>
@@ -630,7 +630,7 @@ export default function RencanaKunjunganPage() {
                               ? 'Contoh: Sekretariat Kabupaten / Bagian Perencanaan'
                               : 'Contoh: Dinas Kominfo / Media / Masyarakat Umum'
                           }
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                     </div>
@@ -655,7 +655,7 @@ export default function RencanaKunjunganPage() {
                             value={alamat}
                             onChange={(e) => setAlamat(e.target.value)}
                             placeholder="Alamat domisili atau kantor asal"
-                            className="sigap-input pl-9"
+                            className="sigap-input pl-10"
                           />
                         </div>
                       </div>
@@ -728,7 +728,7 @@ export default function RencanaKunjunganPage() {
                           id="plan_jam"
                           value={jamRencana}
                           onChange={(e) => setJamRencana(e.target.value)}
-                          className="sigap-input pl-9 bg-white"
+                          className="sigap-input pl-10 bg-white"
                         >
                           {WORKING_HOURS.map((h) => (
                             <option key={h} value={h}>
@@ -828,7 +828,7 @@ export default function RencanaKunjunganPage() {
                         required
                         value={kategoriKeperluan}
                         onChange={(e) => setKategoriKeperluan(e.target.value)}
-                        className="sigap-input pl-9 bg-white"
+                        className="sigap-input pl-10 bg-white"
                       >
                         <option value="">-- Pilih --</option>
                         {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (

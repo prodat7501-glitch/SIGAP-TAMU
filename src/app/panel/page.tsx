@@ -198,7 +198,7 @@ export default function InternalPanelPage() {
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
                     placeholder="Masukkan PIN Anda"
-                    className="sigap-input pl-9 pr-10 tracking-widest font-semibold"
+                    className="sigap-input pl-10 pr-10 tracking-widest font-semibold"
                   />
                   <button
                     type="button"

@@ -492,7 +492,7 @@ function DaftarHadirContent() {
                           value={namaTamu}
                           onChange={(e) => setNamaTamu(e.target.value)}
                           placeholder="Contoh: Budi Santoso"
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                     </div>
@@ -518,7 +518,7 @@ function DaftarHadirContent() {
                             setNoWhatsapp(normalizeWhatsAppInput(e.target.value))
                           }
                           placeholder="Contoh: 081234567890"
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                     </div>
@@ -545,7 +545,7 @@ function DaftarHadirContent() {
                           value={asalInstansi}
                           onChange={(e) => setAsalInstansi(e.target.value)}
                           placeholder="Contoh: Dinas Pendidikan / Masyarakat Umum"
-                          className="sigap-input pl-9"
+                          className="sigap-input pl-10"
                         />
                       </div>
                     </div>
@@ -713,7 +713,7 @@ function DaftarHadirContent() {
                         required
                         value={kategoriKeperluan}
                         onChange={(e) => setKategoriKeperluan(e.target.value)}
-                        className="sigap-input pl-9 bg-white"
+                        className="sigap-input pl-10 bg-white"
                       >
                         <option value="">-- Pilih --</option>
                         {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (

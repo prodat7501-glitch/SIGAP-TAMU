@@ -165,7 +165,7 @@ export function GuestDispositionList({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nama tamu, instansi, kode tiket, atau keperluan..."
-              className="sigap-input pl-9 text-sm"
+              className="sigap-input pl-10 text-sm"
             />
           </div>
 

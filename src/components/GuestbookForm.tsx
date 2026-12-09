@@ -401,7 +401,7 @@ export function GuestbookForm({
                 required
                 value={kategoriKeperluan}
                 onChange={(e) => setKategoriKeperluan(e.target.value)}
-                className="sigap-input pl-9 bg-white"
+                className="sigap-input pl-10 bg-white"
               >
                 <option value="">-- Pilih --</option>
                 {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (

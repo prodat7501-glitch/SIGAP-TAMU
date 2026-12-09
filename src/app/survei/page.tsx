@@ -169,7 +169,7 @@ export default function SurveiPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Contoh: 081234567890 atau T-261209-0001"
-                className="sigap-input pl-9"
+                className="sigap-input pl-10"
               />
             </div>
 
