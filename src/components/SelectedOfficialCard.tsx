@@ -1,5 +1,6 @@
 'use client';
 
+import { Signpost } from 'lucide-react';
 import { OfficialAvatar } from '@/components/OfficialAvatar';
 import { LEADER_STATUS_META } from '@/lib/formatters';
 import type { OfficialRecord } from '@/types/sigap';
@@ -36,6 +37,28 @@ export function SelectedOfficialCard({
   officials,
   selectedValue,
 }: SelectedOfficialCardProps) {
+  if (selectedValue === 'LAINNYA') {
+    return (
+      <div className="rounded-lg border border-[#F8D7DA] bg-[#FDF2F2] p-4 flex items-start gap-3.5">
+        <div className="w-12 h-12 rounded-lg bg-white border border-[#F8D7DA] shadow-xs flex items-center justify-center shrink-0">
+          <Signpost className="w-6 h-6 text-[#7F1D1D]" strokeWidth={1.75} />
+        </div>
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#7F1D1D]">
+            PETUNJUK
+          </p>
+          <p className="text-sm font-bold text-[#1C1917] leading-snug">
+            Tujuan lainnya
+          </p>
+          <p className="text-xs text-[#44403C] leading-relaxed">
+            Tuliskan bagian atau pejabat yang ingin Anda temui. Bila ragu, pilih
+            Sekretaris atau tanyakan kepada petugas resepsionis.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const official = findSelectedOfficial(officials, selectedValue);
   if (!official) return null;
 
