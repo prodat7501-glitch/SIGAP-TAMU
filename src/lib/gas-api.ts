@@ -6,9 +6,13 @@ import type {
   LeaderPresenceStatus,
   LoginResponse,
   OfficialRecord,
+  PlannedVisitPublicRecord,
+  PlannedVisitStatus,
   PublicStatusResponse,
   PublicTicketRecord,
   SubmitGuestCheckInPayload,
+  SubmitPlannedVisitPayload,
+  SubmitSurveyPayload,
   VisitStatus,
 } from '@/types/sigap';
 
@@ -67,8 +71,14 @@ async function postGasAction<T>(
   return parsed;
 }
 
-export async function fetchPublicStatus(): Promise<GasEnvelope<PublicStatusResponse>> {
-  return postGasAction<PublicStatusResponse>('getPublicStatus', {});
+export async function fetchPublicStatus(params?: {
+  start_date?: string;
+  end_date?: string;
+}): Promise<GasEnvelope<PublicStatusResponse>> {
+  return postGasAction<PublicStatusResponse>('getPublicStatus', {
+    start_date: params?.start_date || '',
+    end_date: params?.end_date || '',
+  });
 }
 
 export async function submitGuestCheckIn(
@@ -76,6 +86,40 @@ export async function submitGuestCheckIn(
 ): Promise<GasEnvelope<PublicTicketRecord>> {
   return postGasAction<PublicTicketRecord>(
     'submitGuestCheckIn',
+    payload as unknown as Record<string, unknown>
+  );
+}
+
+export async function submitPlannedVisit(
+  payload: SubmitPlannedVisitPayload
+): Promise<GasEnvelope<PlannedVisitPublicRecord>> {
+  return postGasAction<PlannedVisitPublicRecord>(
+    'submitPlannedVisit',
+    payload as unknown as Record<string, unknown>
+  );
+}
+
+export async function lookupPlannedVisit(
+  kodeRencana: string
+): Promise<GasEnvelope<PlannedVisitPublicRecord>> {
+  return postGasAction<PlannedVisitPublicRecord>('lookupPlannedVisit', {
+    kode_rencana: kodeRencana.trim().toUpperCase(),
+  });
+}
+
+export async function findVisitsForSurvey(
+  query: string
+): Promise<GasEnvelope<{ kunjungan: PublicTicketRecord[] }>> {
+  return postGasAction<{ kunjungan: PublicTicketRecord[] }>('findVisitsForSurvey', {
+    query: query.trim(),
+  });
+}
+
+export async function submitSurvey(
+  payload: SubmitSurveyPayload
+): Promise<GasEnvelope<{ id_survei: string; tiket: PublicTicketRecord }>> {
+  return postGasAction<{ id_survei: string; tiket: PublicTicketRecord }>(
+    'submitSurvey',
     payload as unknown as Record<string, unknown>
   );
 }
@@ -125,6 +169,15 @@ export async function updateGuestDisposition(params: {
   tujuan_pejabat?: string;
 }): Promise<GasEnvelope<{ tiket: Record<string, unknown>; diperbarui_oleh: string }>> {
   return postGasAction('updateGuestDisposition', params);
+}
+
+export async function updatePlannedVisitStatus(params: {
+  token: string;
+  kode_rencana: string;
+  status_rencana: PlannedVisitStatus;
+  catatan_petugas?: string;
+}): Promise<GasEnvelope<{ kode_rencana: string; status_rencana: PlannedVisitStatus }>> {
+  return postGasAction('updatePlannedVisitStatus', params);
 }
 
 export async function manageOfficial(params: {

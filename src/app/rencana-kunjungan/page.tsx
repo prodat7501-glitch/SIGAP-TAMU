@@ -1,0 +1,880 @@
+'use client';
+
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Building,
+  Building2,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Info,
+  Loader2,
+  Mail,
+  MapPin,
+  Phone,
+  Printer,
+  Send,
+  User,
+  Users,
+} from 'lucide-react';
+import { SplitLayoutShell, type SidebarStep } from '@/components/SplitLayoutShell';
+import { TupoksiHelper } from '@/components/TupoksiHelper';
+import { fetchPublicStatus, submitPlannedVisit } from '@/lib/gas-api';
+import {
+  normalizeWhatsAppInput,
+  VISIT_CATEGORY_LABELS,
+} from '@/lib/formatters';
+import type {
+  GuestType,
+  LeaderPresenceStatus,
+  OfficialRecord,
+  PlannedVisitPublicRecord,
+  VisitCategory,
+} from '@/types/sigap';
+
+const WIZARD_STEPS: SidebarStep[] = [
+  {
+    number: 1,
+    title: 'Data Kontak',
+    subtitle: 'Kategori tamu, identitas, dan nomor WhatsApp aktif',
+  },
+  {
+    number: 2,
+    title: 'Rencana & Tujuan',
+    subtitle: 'Jadwal kedatangan, pejabat tujuan, dan topik pembahasan',
+  },
+];
+
+const WORKING_HOURS = [
+  '08:00',
+  '08:30',
+  '09:00',
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '11:30',
+  '13:00',
+  '13:30',
+  '14:00',
+  '14:30',
+  '15:00',
+  '15:30',
+  '16:00',
+];
+
+function getTomorrowIsoDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  // Jika jatuh Sabtu (6) atau Minggu (0), geser ke Senin
+  if (d.getDay() === 6) d.setDate(d.getDate() + 2);
+  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+export default function RencanaKunjunganPage() {
+  const [step, setStep] = useState<number>(1);
+  const [pimpinan, setPimpinan] = useState<OfficialRecord | null>(null);
+  const [officials, setOfficials] = useState<OfficialRecord[]>([]);
+
+  // Step 1
+  const [jenisTamu, setJenisTamu] = useState<GuestType>('EKSTERNAL');
+  const [jumlahRombongan, setJumlahRombongan] = useState<number>(1);
+  const [noWhatsapp, setNoWhatsapp] = useState('');
+  const [email, setEmail] = useState('');
+  const [namaTamu, setNamaTamu] = useState('');
+  const [nikIdentitas, setNikIdentitas] = useState('');
+  const [asalInstansi, setAsalInstansi] = useState('');
+  const [alamat, setAlamat] = useState('');
+
+  // Step 2
+  const [tanggalRencana, setTanggalRencana] = useState(getTomorrowIsoDate());
+  const [jamRencana, setJamRencana] = useState('09:00');
+  const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
+  const [kategoriKeperluan, setKategoriKeperluan] =
+    useState<VisitCategory>('AUDIENSI_PIMPINAN');
+  const [maksudTujuan, setMaksudTujuan] = useState('');
+  const [pdpAgreed, setPdpAgreed] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [createdPlan, setCreatedPlan] =
+    useState<PlannedVisitPublicRecord | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    fetchPublicStatus()
+      .then((res) => {
+        setPimpinan(res.data.pimpinan);
+        setOfficials(res.data.daftar_pejabat || []);
+      })
+      .catch(() => {
+        // Gunakan pilihan default jika gagal
+      });
+  }, []);
+
+  const targetOptions = useMemo(() => {
+    const list =
+      officials.length > 0
+        ? officials.map((o) => ({
+            id: o.id_pejabat,
+            value:
+              o.id_pejabat.toUpperCase() === 'PIM-01'
+                ? 'Pimpinan Instansi'
+                : `${o.nama_pejabat} (${o.jabatan})`,
+            label:
+              o.id_pejabat.toUpperCase() === 'PIM-01'
+                ? `Pimpinan Instansi (${o.nama_pejabat})`
+                : `${o.nama_pejabat} — ${o.jabatan}`,
+            isPrimary: o.id_pejabat.toUpperCase() === 'PIM-01',
+          }))
+        : [
+            {
+              id: 'PIM-01',
+              value: 'Pimpinan Instansi',
+              label: 'Pimpinan Instansi — Kepala Kantor',
+              isPrimary: true,
+            },
+            {
+              id: 'SEK-01',
+              value: 'Sekretaris Instansi',
+              label: 'Sekretaris Instansi — Sekretariat & Protokol',
+              isPrimary: false,
+            },
+          ];
+    return [...list].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+  }, [officials]);
+
+  const leaderStatus: LeaderPresenceStatus =
+    pimpinan?.status_kehadiran || 'ADA_DI_KANTOR';
+
+  const handleNextStep = () => {
+    setError(null);
+    if (noWhatsapp.replace(/[^0-9]/g, '').length < 10) {
+      setError('Mohon masukkan nomor WhatsApp aktif yang valid.');
+      return;
+    }
+    if (namaTamu.trim().length < 2) {
+      setError('Mohon lengkapi nama lengkap Anda.');
+      return;
+    }
+    if (asalInstansi.trim().length < 2) {
+      setError(
+        jenisTamu === 'INTERNAL'
+          ? 'Mohon cantumkan satuan kerja / unit asal Anda.'
+          : 'Mohon cantumkan asal instansi, perusahaan, atau masyarakat umum.'
+      );
+      return;
+    }
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!tanggalRencana || !jamRencana) {
+      setError('Mohon pilih tanggal dan jam rencana kunjungan.');
+      return;
+    }
+    if (maksudTujuan.trim().length < 5) {
+      setError('Mohon ringkas topik atau maksud kunjungan Anda.');
+      return;
+    }
+    if (!pdpAgreed) {
+      setError(
+        'Mohon centang persetujuan pengelolaan data pribadi sebelum mengirim.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await submitPlannedVisit({
+        tanggal_rencana: tanggalRencana,
+        jam_rencana: jamRencana,
+        jenis_tamu: jenisTamu,
+        nama_tamu: namaTamu.trim(),
+        nik_atau_identitas: nikIdentitas.trim(),
+        asal_instansi: asalInstansi.trim(),
+        alamat: alamat.trim(),
+        no_whatsapp: noWhatsapp.trim(),
+        email: email.trim(),
+        tujuan_pejabat: tujuanPejabat,
+        kategori_keperluan: kategoriKeperluan,
+        maksud_tujuan: maksudTujuan.trim(),
+        jumlah_rombongan: jumlahRombongan,
+      });
+      setCreatedPlan(res.data);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Rencana kunjungan belum dapat disimpan. Mohon coba kembali.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!createdPlan) return;
+    try {
+      await navigator.clipboard.writeText(createdPlan.kode_rencana);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <SplitLayoutShell
+      eyebrow="RESERVASI JADWAL KUNJUNGAN"
+      title="Rencana Kunjungan"
+      description="Jadwalkan kunjungan Anda sebelum hadir di kantor agar sekretariat dan pejabat tujuan dapat menyiapkan penerimaan secara tertib."
+      steps={createdPlan ? undefined : WIZARD_STEPS}
+      currentStep={step}
+      sidebarNote="Pastikan tanggal, jam kerja (Senin–Jumat, 08.00–16.00), dan tujuan kunjungan telah sesuai. Saat tiba di lokasi, Anda tetap perlu melakukan daftar hadir & verifikasi swafoto."
+    >
+      {createdPlan ? (
+        <div className="space-y-4">
+          <div className="no-print rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex items-start gap-2.5 text-sm text-[#15803D]">
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={1.75} />
+            <div>
+              <p className="font-bold">Rencana Kunjungan Berhasil Terjadwal</p>
+              <p className="text-xs text-[#166534] mt-0.5">
+                Simpan kode rencana kunjungan di bawah ini. Saat tiba di kantor,
+                masukkan kode ini pada halaman Daftar Hadir Tamu agar data Anda
+                terisi otomatis.
+              </p>
+            </div>
+          </div>
+
+          <div className="sigap-card overflow-hidden">
+            <div className="bg-[#7F1D1D] text-white px-5 py-4 border-b-2 border-[#B45309] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <CalendarCheck className="w-5 h-5 text-[#FEF3C7]" strokeWidth={1.75} />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-[#FDE68A] font-semibold">
+                    Bukti Rencana Kunjungan — SIGAP TAMU
+                  </p>
+                  <h2 className="font-heading text-lg font-bold tracking-wide">
+                    {createdPlan.kode_rencana}
+                  </h2>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="no-print inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[#631414] hover:bg-[#881337] text-white border border-[#B45309]/50 cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Salin Kode</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div>
+                  <dt className="text-xs text-[#78716C]">Jadwal Rencana</dt>
+                  <dd className="font-bold text-[#7F1D1D]">
+                    {createdPlan.tanggal_rencana} • Pukul {createdPlan.jam_rencana}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#78716C]">Status Jadwal</dt>
+                  <dd className="inline-flex items-center px-2.5 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] text-xs font-semibold">
+                    Terjadwal — Menunggu Konfirmasi
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#78716C]">Nama Pengunjung</dt>
+                  <dd className="font-semibold text-[#1C1917]">
+                    {createdPlan.nama_tamu} ({createdPlan.jumlah_rombongan} orang)
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#78716C]">Asal Instansi / Unit</dt>
+                  <dd className="font-medium text-[#1C1917]">
+                    {createdPlan.asal_instansi}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#78716C]">Tujuan Kunjungan</dt>
+                  <dd className="font-semibold text-[#1C1917]">
+                    {createdPlan.tujuan_pejabat}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#78716C]">Kategori Keperluan</dt>
+                  <dd className="font-medium text-[#1C1917]">
+                    {VISIT_CATEGORY_LABELS[createdPlan.kategori_keperluan] ||
+                      createdPlan.kategori_keperluan}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-[#78716C] mb-1">
+                    Topik / Maksud Kunjungan
+                  </dt>
+                  <dd className="bg-[#FAF9F6] border border-[#E7E5E4] rounded-lg p-3 text-sm text-[#292524]">
+                    {createdPlan.maksud_tujuan}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="no-print pt-4 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="sigap-btn-secondary text-xs"
+                  >
+                    <Printer className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Cetak Bukti</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatedPlan(null);
+                      setStep(1);
+                      setMaksudTujuan('');
+                    }}
+                    className="sigap-btn-secondary text-xs"
+                  >
+                    <span>Buat Rencana Baru</span>
+                  </button>
+                </div>
+
+                <Link
+                  href={`/buku-tamu?rencana=${encodeURIComponent(
+                    createdPlan.kode_rencana
+                  )}`}
+                  className="sigap-btn-primary text-xs"
+                >
+                  <span>Lanjut Daftar Hadir (Saat Tiba)</span>
+                  <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="sigap-card overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#E7E5E4] flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#7F1D1D]">
+                Langkah {step} dari 2
+              </p>
+              <h2 className="font-heading text-lg font-bold text-[#1C1917]">
+                {step === 1 ? 'Data Kontak & Kategori Tamu' : 'Rencana Jadwal & Tujuan'}
+              </h2>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-6">
+            {step === 1 ? (
+              <>
+                {/* Kategori Tamu: Eksternal vs Internal */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                    Kategori Kunjungan
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setJenisTamu('EKSTERNAL')}
+                      className={`p-3.5 rounded-lg border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                        jenisTamu === 'EKSTERNAL'
+                          ? 'border-[#7F1D1D] bg-[#FDF2F2]/60 ring-1 ring-[#7F1D1D]/20'
+                          : 'border-[#E7E5E4] bg-white hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-[#FDF2F2] border border-[#F8D7DA] flex items-center justify-center shrink-0">
+                        <Users className="w-5 h-5 text-[#7F1D1D]" strokeWidth={1.75} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[#1C1917]">Eksternal</p>
+                        <p className="text-xs text-[#57534E]">
+                          Masyarakat / Instansi / Lembaga Lain
+                        </p>
+                      </div>
+                      {jenisTamu === 'EKSTERNAL' && (
+                        <CheckCircle2
+                          className="w-5 h-5 text-[#7F1D1D] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setJenisTamu('INTERNAL')}
+                      className={`p-3.5 rounded-lg border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                        jenisTamu === 'INTERNAL'
+                          ? 'border-[#B45309] bg-[#FFFBEB] ring-1 ring-[#B45309]/25'
+                          : 'border-[#E7E5E4] bg-white hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-center shrink-0">
+                        <Building2
+                          className="w-5 h-5 text-[#B45309]"
+                          strokeWidth={1.75}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[#1C1917]">Internal</p>
+                        <p className="text-xs text-[#57534E]">
+                          Pegawai / Satuan Kerja Internal
+                        </p>
+                      </div>
+                      {jenisTamu === 'INTERNAL' && (
+                        <CheckCircle2
+                          className="w-5 h-5 text-[#B45309] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="max-w-xs space-y-1.5 pt-1">
+                    <label
+                      htmlFor="plan_jumlah"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Jumlah Rombongan
+                    </label>
+                    <input
+                      id="plan_jumlah"
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={jumlahRombongan}
+                      onChange={(e) =>
+                        setJumlahRombongan(
+                          Math.max(1, parseInt(e.target.value || '1', 10))
+                        )
+                      }
+                      className="sigap-input"
+                    />
+                    <p className="text-[11px] text-[#78716C]">
+                      Termasuk Anda sendiri.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Data Kontak */}
+                <div className="space-y-4 pt-2 border-t border-[#F5F5F4]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                    Data Kontak
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_wa"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        No HP (WhatsApp) <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <Phone
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="plan_wa"
+                          type="tel"
+                          required
+                          value={noWhatsapp}
+                          onChange={(e) =>
+                            setNoWhatsapp(normalizeWhatsAppInput(e.target.value))
+                          }
+                          placeholder="Contoh: 081234567890"
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#78716C]">
+                        Gunakan nomor aktif untuk konfirmasi jadwal.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_email"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Email{' '}
+                        <span className="text-[#78716C] font-normal">(Opsional)</span>
+                      </label>
+                      <div className="relative">
+                        <Mail
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="plan_email"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="nama@instansi.go.id"
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_nama"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Nama Lengkap <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <User
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="plan_nama"
+                          type="text"
+                          required
+                          value={namaTamu}
+                          onChange={(e) => setNamaTamu(e.target.value)}
+                          placeholder="Nama lengkap pengunjung"
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_nik"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        NIK / NIP{' '}
+                        <span className="text-[#78716C] font-normal">(Opsional)</span>
+                      </label>
+                      <input
+                        id="plan_nik"
+                        type="text"
+                        value={nikIdentitas}
+                        onChange={(e) => setNikIdentitas(e.target.value)}
+                        placeholder="Disamarkan pada layar publik"
+                        className="sigap-input"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label
+                        htmlFor="plan_instansi"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        {jenisTamu === 'INTERNAL'
+                          ? 'Satuan Kerja / Unit Asal'
+                          : 'Instansi / Lembaga / Masyarakat'}{' '}
+                        <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <Building
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="plan_instansi"
+                          type="text"
+                          required
+                          value={asalInstansi}
+                          onChange={(e) => setAsalInstansi(e.target.value)}
+                          placeholder={
+                            jenisTamu === 'INTERNAL'
+                              ? 'Contoh: Sekretariat Kabupaten / Bagian Perencanaan'
+                              : 'Contoh: Dinas Kominfo / Media / Masyarakat Umum'
+                          }
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    {jenisTamu === 'EKSTERNAL' && (
+                      <div className="sm:col-span-2 space-y-1.5">
+                        <label
+                          htmlFor="plan_alamat"
+                          className="block text-xs font-semibold text-[#292524]"
+                        >
+                          Alamat{' '}
+                          <span className="text-[#78716C] font-normal">(Opsional)</span>
+                        </label>
+                        <div className="relative">
+                          <MapPin
+                            className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                            strokeWidth={1.75}
+                          />
+                          <input
+                            id="plan_alamat"
+                            type="text"
+                            value={alamat}
+                            onChange={(e) => setAlamat(e.target.value)}
+                            placeholder="Alamat domisili atau kantor asal"
+                            className="sigap-input pl-9"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[#E7E5E4] flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleNextStep}
+                    className="sigap-btn-primary w-full sm:w-auto min-w-[200px]"
+                  >
+                    <span>Selanjutnya</span>
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Step 2: Rencana & Tujuan */}
+                <div className="space-y-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                    Rencana Jadwal &amp; Tujuan Kunjungan
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_tanggal"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Tanggal Rencana Kunjungan{' '}
+                        <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <input
+                        id="plan_tanggal"
+                        type="date"
+                        required
+                        value={tanggalRencana}
+                        onChange={(e) => setTanggalRencana(e.target.value)}
+                        className="sigap-input"
+                      />
+                      <p className="text-[11px] text-[#78716C]">
+                        Hari kerja Senin–Jumat.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_jam"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Perkiraan Jam Kedatangan{' '}
+                        <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <Clock
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <select
+                          id="plan_jam"
+                          value={jamRencana}
+                          onChange={(e) => setJamRencana(e.target.value)}
+                          className="sigap-input pl-9 bg-white"
+                        >
+                          {WORKING_HOURS.map((h) => (
+                            <option key={h} value={h}>
+                              Pukul {h}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <p className="text-[11px] text-[#78716C]">
+                        Jam pelayanan 08.00 – 16.00.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="plan_tujuan"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Tujuan Kunjungan <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <select
+                      id="plan_tujuan"
+                      value={tujuanPejabat}
+                      onChange={(e) => setTujuanPejabat(e.target.value)}
+                      className="sigap-input bg-white"
+                    >
+                      {targetOptions.map((opt) => (
+                        <option key={opt.id} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Panduan Tupoksi dengan tombol 1-klik Pilih */}
+                    <TupoksiHelper
+                      officials={officials}
+                      selectedValue={tujuanPejabat}
+                      onSelect={setTujuanPejabat}
+                    />
+                  </div>
+
+                  {tujuanPejabat === 'Pimpinan Instansi' &&
+                    leaderStatus !== 'ADA_DI_KANTOR' && (
+                      <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 flex items-start gap-2 text-xs text-[#92400E]">
+                        <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]" />
+                        <span>
+                          Informasi status hari ini:{' '}
+                          {pimpinan?.keterangan_publik ||
+                            'Pimpinan sedang memiliki agenda di luar atau rapat.'}{' '}
+                          Sekretariat akan mengonfirmasi jadwal yang Anda ajukan melalui
+                          WhatsApp.
+                        </span>
+                      </div>
+                    )}
+
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#292524]">
+                      Kategori Keperluan <span className="text-[#B91C1C]">*</span>
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(Object.keys(VISIT_CATEGORY_LABELS) as VisitCategory[]).map(
+                        (key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setKategoriKeperluan(key)}
+                            className={`px-3 py-2 rounded-lg text-xs font-semibold border text-left transition-colors cursor-pointer ${
+                              kategoriKeperluan === key
+                                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                                : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
+                            }`}
+                          >
+                            {VISIT_CATEGORY_LABELS[key]}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="plan_topik"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Topik &amp; Maksud Kunjungan{' '}
+                      <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <textarea
+                      id="plan_topik"
+                      required
+                      rows={3}
+                      maxLength={600}
+                      value={maksudTujuan}
+                      onChange={(e) => setMaksudTujuan(e.target.value)}
+                      placeholder="Ringkas topik atau keperluan yang ingin dibahas saat kunjungan..."
+                      className="sigap-input resize-y"
+                    />
+                  </div>
+
+                  {/* Persetujuan Privasi (UU PDP) */}
+                  <label className="flex items-start gap-2.5 p-3.5 rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] text-xs text-[#44403C] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pdpAgreed}
+                      onChange={(e) => setPdpAgreed(e.target.checked)}
+                      className="mt-0.5 accent-[#7F1D1D]"
+                    />
+                    <span className="leading-relaxed">
+                      Saya menyetujui data kunjungan saya dicatat dan diproses untuk
+                      keperluan administrasi pelayanan tamu sesuai{' '}
+                      <Link
+                        href="/privasi"
+                        className="font-semibold text-[#7F1D1D] underline"
+                      >
+                        Kebijakan Privasi
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setStep(1);
+                    }}
+                    className="sigap-btn-secondary text-sm"
+                  >
+                    <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Kembali</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={submitting || !pdpAgreed}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-[#15803D] hover:bg-[#166534] text-white border border-[#166534] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
+                        <span>Menyimpan Jadwal...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" strokeWidth={1.75} />
+                        <span>Kirim Rencana Kunjungan</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </form>
+      )}
+    </SplitLayoutShell>
+  );
+}

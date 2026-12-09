@@ -17,6 +17,15 @@ export type VisitStatus =
   | 'DITOLAK_JADWAL_ULANG'
   | 'SELESAI';
 
+export type PlannedVisitStatus =
+  | 'TERJADWAL'
+  | 'DISETUJUI'
+  | 'JADWAL_ULANG'
+  | 'HADIR'
+  | 'DIBATALKAN';
+
+export type GuestType = 'EKSTERNAL' | 'INTERNAL';
+
 export type InternalRole =
   | 'PIMPINAN'
   | 'SEKRETARIS'
@@ -33,6 +42,36 @@ export interface OfficialRecord {
   diperbarui_oleh: string;
 }
 
+export interface PublicDashboardStats {
+  rentang_dari: string;
+  rentang_sampai: string;
+  total_kunjungan: number;
+  jam_tersibuk: string;
+  hari_tersibuk: string;
+  pejabat_hadir: number;
+  total_pejabat: number;
+  rata_rata_survei: number;
+  jumlah_responden_survei: number;
+  tren_mingguan: Array<{
+    minggu: string;
+    label: string;
+    jumlah: number;
+  }>;
+  per_kategori: Record<VisitCategory, number>;
+  per_tujuan: Array<{
+    tujuan: string;
+    jumlah: number;
+  }>;
+  per_jam: Array<{
+    jam: string;
+    jumlah: number;
+  }>;
+  per_hari: Array<{
+    hari: string;
+    jumlah: number;
+  }>;
+}
+
 export interface PublicStatusResponse {
   pimpinan: OfficialRecord | null;
   daftar_pejabat: OfficialRecord[];
@@ -41,7 +80,9 @@ export interface PublicStatusResponse {
     total_tamu: number;
     menunggu_konfirmasi: number;
     sedang_bertamu: number;
+    rencana_hari_ini?: number;
   };
+  statistik_publik?: PublicDashboardStats;
   waktu_server: string;
 }
 
@@ -85,6 +126,45 @@ export interface FullGuestRecord {
   rating_layanan: number | string;
 }
 
+export interface PlannedVisitPublicRecord {
+  kode_rencana: string;
+  waktu_dibuat?: string;
+  tanggal_rencana: string;
+  jam_rencana: string;
+  jenis_tamu: GuestType;
+  nama_tamu: string;
+  asal_instansi: string;
+  whatsapp_tersamarkan?: string;
+  no_whatsapp?: string;
+  tujuan_pejabat: string;
+  kategori_keperluan: VisitCategory;
+  maksud_tujuan: string;
+  jumlah_rombongan: number;
+  status_rencana: PlannedVisitStatus;
+  catatan_petugas: string;
+}
+
+export interface FullPlannedVisitRecord extends PlannedVisitPublicRecord {
+  nik_atau_identitas?: string;
+  alamat?: string;
+  email?: string;
+  no_whatsapp: string;
+}
+
+export interface SurveyRecord {
+  id_survei: string;
+  waktu_survei: string;
+  kode_tiket: string;
+  nama_tamu: string;
+  tujuan_pejabat: string;
+  rating_utama: number;
+  skor_keramahan: number;
+  skor_kecepatan: number;
+  skor_kenyamanan: number;
+  skor_informasi: number;
+  saran_masukan: string;
+}
+
 export interface InternalUser {
   user_id: string;
   nama_petugas: string;
@@ -122,6 +202,8 @@ export interface DashboardDataResponse {
   pimpinan: OfficialRecord | null;
   daftar_pejabat: OfficialRecord[];
   daftar_tamu: FullGuestRecord[];
+  daftar_rencana?: FullPlannedVisitRecord[];
+  daftar_survei?: SurveyRecord[];
   statistik: DashboardStats;
   waktu_server: string;
 }
@@ -137,6 +219,33 @@ export interface SubmitGuestCheckInPayload {
   jumlah_rombongan: number;
   foto_base64: string;
   skor_deteksi_wajah: number;
+  kode_rencana?: string;
+}
+
+export interface SubmitPlannedVisitPayload {
+  tanggal_rencana: string;
+  jam_rencana: string;
+  jenis_tamu: GuestType;
+  nama_tamu: string;
+  nik_atau_identitas?: string;
+  asal_instansi: string;
+  alamat?: string;
+  no_whatsapp: string;
+  email?: string;
+  tujuan_pejabat: string;
+  kategori_keperluan: VisitCategory;
+  maksud_tujuan: string;
+  jumlah_rombongan: number;
+}
+
+export interface SubmitSurveyPayload {
+  kode_tiket: string;
+  rating_utama: number;
+  skor_keramahan: number;
+  skor_kecepatan: number;
+  skor_kenyamanan: number;
+  skor_informasi: number;
+  saran_masukan?: string;
 }
 
 export interface GasEnvelope<T> {

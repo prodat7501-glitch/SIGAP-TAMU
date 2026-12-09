@@ -9,17 +9,19 @@
  *   1. STATUS_PIMPINAN
  *   2. DATA_TAMU
  *   3. USERS_INTERNAL
+ *   4. RENCANA_KUNJUNGAN
+ *   5. SURVEI_KEPUASAN
  * - Endpoint Kontrak:
  *   POST dengan Content-Type: text/plain;charset=utf-8
  *   Body: JSON.stringify({ action: "...", payload: { ... } })
  *
- * CARA SETUP PERTAMA KALI DI GOOGLE APPS SCRIPT:
+ * CARA SETUP / UPDATE DI GOOGLE APPS SCRIPT:
  * 1. Tempel seluruh isi file ini ke Code.gs di proyek Google Apps Script
- *    yang terikat (bound) pada Google Spreadsheet database Anda.
+ *    yang terikat pada Google Spreadsheet database Anda, lalu Simpan (Ctrl+S).
  * 2. Jalankan fungsi `setupAwal()` sekali dari editor Apps Script untuk:
- *    - Membuat 3 sheet otomatis beserta header dan data awal
- *    - Menguji izin akses tulis ke folder Google Drive target
- * 3. Deploy -> Manage Deployments / New Deployment -> Web App:
+ *    - Membuat otomatis sheet yang belum ada beserta header & data awal
+ *    - Mengotorisasi & menguji akses tulis ke folder Google Drive target
+ * 3. Deploy -> Manage Deployments -> Edit (pensil) -> Version: New version
  *    - Execute as: Me
  *    - Who has access: Anyone
  * ============================================================================
@@ -27,11 +29,13 @@
 
 var CONFIG = {
   DRIVE_ROOT_FOLDER_ID: '195nt60UsC7fRb-b387Pz3PIIlnkg9OEk',
-  TIMEZONE: 'Asia/Makassar', // Sesuaikan jika instansi berada di WIB (Asia/Jakarta) atau WIT (Asia/Jayapura)
+  TIMEZONE: 'Asia/Makassar',
   SHEETS: {
     STATUS_PIMPINAN: 'STATUS_PIMPINAN',
     DATA_TAMU: 'DATA_TAMU',
-    USERS_INTERNAL: 'USERS_INTERNAL'
+    USERS_INTERNAL: 'USERS_INTERNAL',
+    RENCANA_KUNJUNGAN: 'RENCANA_KUNJUNGAN',
+    SURVEI_KEPUASAN: 'SURVEI_KEPUASAN'
   },
   MIN_FACE_SCORE: 0.80,
   TOKEN_TTL_HOURS: 12
@@ -72,6 +76,38 @@ var HEADERS = {
     'role',
     'pin_akses',
     'status_aktif'
+  ],
+  RENCANA_KUNJUNGAN: [
+    'kode_rencana',
+    'waktu_dibuat',
+    'tanggal_rencana',
+    'jam_rencana',
+    'jenis_tamu',
+    'nama_tamu',
+    'nik_atau_identitas',
+    'asal_instansi',
+    'alamat',
+    'no_whatsapp',
+    'email',
+    'tujuan_pejabat',
+    'kategori_keperluan',
+    'maksud_tujuan',
+    'jumlah_rombongan',
+    'status_rencana',
+    'catatan_petugas'
+  ],
+  SURVEI_KEPUASAN: [
+    'id_survei',
+    'waktu_survei',
+    'kode_tiket',
+    'nama_tamu',
+    'tujuan_pejabat',
+    'rating_utama',
+    'skor_keramahan',
+    'skor_kecepatan',
+    'skor_kenyamanan',
+    'skor_informasi',
+    'saran_masukan'
   ]
 };
 
@@ -95,6 +131,14 @@ var VALID_VISIT_STATUS = [
   'DIALIHKAN',
   'DITOLAK_JADWAL_ULANG',
   'SELESAI'
+];
+
+var VALID_PLAN_STATUS = [
+  'TERJADWAL',
+  'DISETUJUI',
+  'JADWAL_ULANG',
+  'HADIR',
+  'DIBATALKAN'
 ];
 
 var VALID_ROLES = [
@@ -125,9 +169,6 @@ function setupAwal() {
   return summary;
 }
 
-/**
- * Memastikan seluruh sheet sesuai 04-DATABASE-SPEC.md tersedia dan terisi data awal jika kosong.
- */
 function initDatabase() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) {
@@ -155,25 +196,25 @@ function initDatabase() {
         'Sekretaris Instansi',
         'Sekretariat & Protokol Pimpinan',
         'ADA_DI_KANTOR',
-        'Tersedia untuk koordinasi dan penyampaian berkas pimpinan.',
+        'Tersedia untuk koordinasi, disposisi surat, dan penyampaian berkas pimpinan.',
         nowIso,
         'Sistem'
       ],
       [
         'BID-01',
         'Kepala Bagian Umum',
-        'Bagian Umum & Tata Usaha',
+        'Bagian Umum, Keuangan & Tata Usaha',
         'ADA_DI_KANTOR',
-        'Menerima kunjungan administrasi dan urusan kepegawaian.',
+        'Menerima kunjungan administrasi umum, logistik, dan urusan kepegawaian.',
         nowIso,
         'Sistem'
       ],
       [
         'BID-02',
         'Kepala Bidang Pelayanan',
-        'Bidang Pelayanan & Informasi Publik',
+        'Bidang Pelayanan, Data & Informasi Publik',
         'ADA_DI_KANTOR',
-        'Tersedia untuk konsultasi dan layanan masyarakat.',
+        'Tersedia untuk konsultasi, permintaan data, dan layanan informasi masyarakat.',
         nowIso,
         'Sistem'
       ]
@@ -184,11 +225,6 @@ function initDatabase() {
   ensureSheet_(ss, CONFIG.SHEETS.DATA_TAMU, HEADERS.DATA_TAMU, created);
 
   // 3. Sheet USERS_INTERNAL
-  // PIN bawaan untuk pengujian (disimpan sebagai SHA-256 hash — segera ganti melalui panel atau sheet):
-  // - USR-01 (PIMPINAN)    : 112233
-  // - USR-02 (SEKRETARIS)  : 223344
-  // - USR-03 (RESEPSIONIS) : 334455
-  // - USR-04 (SUPER_ADMIN) : 998877
   var sheetUsers = ensureSheet_(ss, CONFIG.SHEETS.USERS_INTERNAL, HEADERS.USERS_INTERNAL, created);
   if (sheetUsers.getLastRow() < 2) {
     sheetUsers.getRange(2, 1, 4, HEADERS.USERS_INTERNAL.length).setValues([
@@ -199,7 +235,12 @@ function initDatabase() {
     ]);
   }
 
-  // Pastikan secret untuk token sesi tersedia
+  // 4. Sheet RENCANA_KUNJUNGAN
+  ensureSheet_(ss, CONFIG.SHEETS.RENCANA_KUNJUNGAN, HEADERS.RENCANA_KUNJUNGAN, created);
+
+  // 5. Sheet SURVEI_KEPUASAN
+  ensureSheet_(ss, CONFIG.SHEETS.SURVEI_KEPUASAN, HEADERS.SURVEI_KEPUASAN, created);
+
   getOrCreateSessionSecret_();
 
   return {
@@ -263,7 +304,14 @@ function doGet(e) {
         });
 
       case 'getPublicStatus':
-        return jsonSuccess_('Status kehadiran pimpinan berhasil dimuat.', handleGetPublicStatus_());
+      case 'getPublicDashboard':
+        return jsonSuccess_(
+          'Data dasbor publik dan kehadiran pimpinan berhasil dimuat.',
+          handleGetPublicStatus_({
+            start_date: params.start_date || '',
+            end_date: params.end_date || ''
+          })
+        );
 
       case 'getTicketStatus':
         return jsonSuccess_(
@@ -299,12 +347,40 @@ function doPost(e) {
 
     switch (action) {
       case 'getPublicStatus':
-        return jsonSuccess_('Status kehadiran pimpinan berhasil dimuat.', handleGetPublicStatus_());
+      case 'getPublicDashboard':
+        return jsonSuccess_(
+          'Status kehadiran pimpinan dan statistik publik berhasil dimuat.',
+          handleGetPublicStatus_(payload)
+        );
 
       case 'submitGuestCheckIn':
         return jsonSuccess_(
           'Data kunjungan Anda telah tercatat. Silakan tunjukkan kode tiket ini kepada petugas meja depan.',
           handleSubmitGuestCheckIn_(payload)
+        );
+
+      case 'submitPlannedVisit':
+        return jsonSuccess_(
+          'Rencana kunjungan Anda telah terjadwal. Simpan kode rencana ini untuk mempercepat pendaftaran saat tiba di kantor.',
+          handleSubmitPlannedVisit_(payload)
+        );
+
+      case 'lookupPlannedVisit':
+        return jsonSuccess_(
+          'Data rencana kunjungan ditemukan.',
+          handleLookupPlannedVisit_(payload)
+        );
+
+      case 'findVisitsForSurvey':
+        return jsonSuccess_(
+          'Data kunjungan untuk survei ditemukan.',
+          handleFindVisitsForSurvey_(payload)
+        );
+
+      case 'submitSurvey':
+        return jsonSuccess_(
+          'Terima kasih atas penilaian dan masukan Anda. Survei kepuasan layanan telah kami catat.',
+          handleSubmitSurvey_(payload)
         );
 
       case 'getTicketStatus':
@@ -346,6 +422,13 @@ function doPost(e) {
           handleUpdateGuestDisposition_(payload, userDisp)
         );
 
+      case 'updatePlannedVisitStatus':
+        var userPlan = requireAuth_(payload.token, VALID_ROLES);
+        return jsonSuccess_(
+          'Status rencana kunjungan berhasil diperbarui.',
+          handleUpdatePlannedVisitStatus_(payload, userPlan)
+        );
+
       case 'manageOfficial':
         var userOff = requireAuth_(payload.token, ['SUPER_ADMIN', 'SEKRETARIS', 'PIMPINAN']);
         return jsonSuccess_(
@@ -377,37 +460,185 @@ function doPost(e) {
 
 /**
  * ============================================================================
- * HANDLERS PUBLIK (TAMU / KIOSK)
+ * HANDLERS PUBLIK (DASHBOARD STATISTIK, BUKU TAMU, RENCANA KUNJUNGAN, SURVEI)
  * ============================================================================
  */
-function handleGetPublicStatus_() {
+function handleGetPublicStatus_(payload) {
+  payload = payload || {};
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
   var pimpinanUtama = null;
+  var pejabatHadir = 0;
 
   for (var i = 0; i < officials.length; i++) {
     if (String(officials[i].id_pejabat).toUpperCase() === 'PIM-01') {
       pimpinanUtama = officials[i];
-      break;
+    }
+    if (String(officials[i].status_kehadiran).toUpperCase() === 'ADA_DI_KANTOR') {
+      pejabatHadir++;
     }
   }
   if (!pimpinanUtama && officials.length > 0) {
     pimpinanUtama = officials[0];
   }
 
-  // Hitung ringkasan lobi hari ini (tanpa membuka data pribadi tamu)
-  var todayKey = formatDatePart_(new Date(), 'yyyy-MM-dd');
+  var now = new Date();
+  var todayKey = formatDatePart_(now, 'yyyy-MM-dd');
+  var defaultStartDate = new Date(now.getTime() - (90 * 24 * 60 * 60 * 1000));
+  var startKey = cleanDateKey_(payload.start_date) || formatDatePart_(defaultStartDate, 'yyyy-MM-dd');
+  var endKey = cleanDateKey_(payload.end_date) || todayKey;
+
   var guests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var plans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  var surveys = readSheetObjects_(CONFIG.SHEETS.SURVEI_KEPUASAN);
+
   var todayTotal = 0;
   var todayWaiting = 0;
   var todayInProgress = 0;
+  var todayPlanned = 0;
+
+  // Statistik anonim dalam rentang tanggal (tanpa membocorkan data pribadi tamu)
+  var rangeTotal = 0;
+  var hourBuckets = {};
+  var weekdayBuckets = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; // 1=Senin..5=Jumat
+  var categoryBuckets = {
+    AUDIENSI_PIMPINAN: 0,
+    KOORDINASI_DINAS: 0,
+    LAYANAN_ADMINISTRASI: 0,
+    LAINNYA: 0
+  };
+  var targetBuckets = {};
+  var weekBuckets = {};
+
+  for (var h = 7; h <= 17; h++) {
+    hourBuckets[h] = 0;
+  }
 
   for (var j = 0; j < guests.length; j++) {
     var g = guests[j];
-    var masukDate = g.waktu_masuk ? formatDatePart_(new Date(g.waktu_masuk), 'yyyy-MM-dd') : '';
-    if (masukDate === todayKey) {
+    if (!g.waktu_masuk) continue;
+    var dObj = new Date(g.waktu_masuk);
+    if (isNaN(dObj.getTime())) continue;
+
+    var dateKey = formatDatePart_(dObj, 'yyyy-MM-dd');
+
+    if (dateKey === todayKey) {
       todayTotal++;
       if (g.status_kunjungan === 'MENUNGGU_KONFIRMASI') todayWaiting++;
       if (g.status_kunjungan === 'DISETUJUI_MASUK') todayInProgress++;
+    }
+
+    if (dateKey >= startKey && dateKey <= endKey) {
+      rangeTotal++;
+
+      var hourNum = parseInt(formatDatePart_(dObj, 'H'), 10);
+      if (hourBuckets[hourNum] !== undefined) {
+        hourBuckets[hourNum]++;
+      } else {
+        hourBuckets[hourNum] = 1;
+      }
+
+      var isoDay = parseInt(formatDatePart_(dObj, 'u'), 10); // 1=Mon..7=Sun
+      if (isoDay >= 1 && isoDay <= 5) {
+        weekdayBuckets[isoDay]++;
+      }
+
+      var cat = String(g.kategori_keperluan || 'LAINNYA').toUpperCase();
+      if (categoryBuckets[cat] !== undefined) {
+        categoryBuckets[cat]++;
+      } else {
+        categoryBuckets.LAINNYA++;
+      }
+
+      var target = String(g.tujuan_pejabat || 'Pimpinan Instansi').trim();
+      targetBuckets[target] = (targetBuckets[target] || 0) + 1;
+
+      var weekStart = getMondayKey_(dObj);
+      weekBuckets[weekStart] = (weekBuckets[weekStart] || 0) + 1;
+    }
+  }
+
+  for (var p = 0; p < plans.length; p++) {
+    if (String(plans[p].tanggal_rencana || '').slice(0, 10) === todayKey) {
+      todayPlanned++;
+    }
+  }
+
+  // Hitung jam tersibuk
+  var busiestHour = '—';
+  var maxHourCount = 0;
+  for (var hk in hourBuckets) {
+    if (hourBuckets[hk] > maxHourCount) {
+      maxHourCount = hourBuckets[hk];
+      busiestHour = String(hk).padStart(2, '0') + ':00';
+    }
+  }
+
+  // Hitung hari tersibuk
+  var dayNames = { 1: 'Senin', 2: 'Selasa', 3: 'Rabu', 4: 'Kamis', 5: 'Jumat' };
+  var busiestDay = '—';
+  var maxDayCount = 0;
+  var perHari = [];
+  for (var dn = 1; dn <= 5; dn++) {
+    var cnt = weekdayBuckets[dn] || 0;
+    perHari.push({ hari: dayNames[dn], jumlah: cnt });
+    if (cnt > maxDayCount) {
+      maxDayCount = cnt;
+      busiestDay = dayNames[dn];
+    }
+  }
+
+  // Susun per_jam (07:00 - 17:00)
+  var perJam = [];
+  for (var hh = 7; hh <= 17; hh++) {
+    perJam.push({
+      jam: String(hh).padStart(2, '0') + ':00',
+      jumlah: hourBuckets[hh] || 0
+    });
+  }
+
+  // Susun per_tujuan (top 8)
+  var perTujuan = [];
+  for (var tKey in targetBuckets) {
+    perTujuan.push({ tujuan: tKey, jumlah: targetBuckets[tKey] });
+  }
+  perTujuan.sort(function (a, b) {
+    return b.jumlah - a.jumlah;
+  });
+  perTujuan = perTujuan.slice(0, 8);
+
+  // Susun tren_mingguan (8 minggu terakhir atau sesuai bucket)
+  var weekKeys = Object.keys(weekBuckets).sort();
+  var trenMingguan = [];
+  if (weekKeys.length === 0) {
+    for (var w = 5; w >= 0; w--) {
+      var wd = new Date(now.getTime() - (w * 7 * 24 * 60 * 60 * 1000));
+      var wKey = getMondayKey_(wd);
+      trenMingguan.push({
+        minggu: wKey,
+        label: wKey.slice(8, 10) + '/' + wKey.slice(5, 7),
+        jumlah: 0
+      });
+    }
+  } else {
+    weekKeys = weekKeys.slice(-10);
+    for (var wi = 0; wi < weekKeys.length; wi++) {
+      var k = weekKeys[wi];
+      trenMingguan.push({
+        minggu: k,
+        label: k.slice(8, 10) + '/' + k.slice(5, 7),
+        jumlah: weekBuckets[k] || 0
+      });
+    }
+  }
+
+  // Ringkasan rata-rata survei kepuasan
+  var surveySum = 0;
+  var surveyCount = 0;
+  for (var si = 0; si < surveys.length; si++) {
+    var sr = parseFloat(surveys[si].rating_utama);
+    if (!isNaN(sr) && sr > 0) {
+      surveySum += sr;
+      surveyCount++;
     }
   }
 
@@ -418,9 +649,26 @@ function handleGetPublicStatus_() {
       tanggal: todayKey,
       total_tamu: todayTotal,
       menunggu_konfirmasi: todayWaiting,
-      sedang_bertamu: todayInProgress
+      sedang_bertamu: todayInProgress,
+      rencana_hari_ini: todayPlanned
     },
-    waktu_server: new Date().toISOString()
+    statistik_publik: {
+      rentang_dari: startKey,
+      rentang_sampai: endKey,
+      total_kunjungan: rangeTotal,
+      jam_tersibuk: busiestHour,
+      hari_tersibuk: busiestDay,
+      pejabat_hadir: pejabatHadir,
+      total_pejabat: officials.length,
+      rata_rata_survei: surveyCount > 0 ? Number((surveySum / surveyCount).toFixed(2)) : 0,
+      jumlah_responden_survei: surveyCount,
+      tren_mingguan: trenMingguan,
+      per_kategori: categoryBuckets,
+      per_tujuan: perTujuan,
+      per_jam: perJam,
+      per_hari: perHari
+    },
+    waktu_server: now.toISOString()
   };
 }
 
@@ -435,6 +683,7 @@ function handleSubmitGuestCheckIn_(payload) {
   var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
   var fotoBase64 = String(payload.foto_base64 || '').trim();
   var skorDeteksi = parseFloat(payload.skor_deteksi_wajah);
+  var kodeRencanaAsal = cleanText_(payload.kode_rencana, 30).toUpperCase();
 
   if (!namaTamu || namaTamu.length < 2) {
     throw new Error('Mohon lengkapi nama lengkap Anda.');
@@ -479,7 +728,7 @@ function handleSubmitGuestCheckIn_(payload) {
     var sheet = ss.getSheetByName(CONFIG.SHEETS.DATA_TAMU);
 
     // 1. Generate kode tiket unik T-YYMMDD-XXXX secara atomik
-    var kodeTiket = generateNextTicketCode_(sheet, now);
+    var kodeTiket = generateNextCode_(sheet, 'T', now);
 
     // 2. Simpan foto swafoto ke Google Drive (SIGAP_TAMU_FOTO_YYYY-MM)
     var driveResult = saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, now);
@@ -507,6 +756,12 @@ function handleSubmitGuestCheckIn_(payload) {
     ];
 
     sheet.appendRow(newRow);
+
+    // Jika berasal dari kode rencana kunjungan, tandai sebagai HADIR
+    if (kodeRencanaAsal) {
+      markPlannedVisitArrived_(kodeRencanaAsal, kodeTiket);
+    }
+
     SpreadsheetApp.flush();
 
     return sanitizePublicTicket_({
@@ -528,6 +783,261 @@ function handleSubmitGuestCheckIn_(payload) {
       catatan_pimpinan: '',
       rating_layanan: ''
     });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSubmitPlannedVisit_(payload) {
+  var tanggalRencana = cleanDateKey_(payload.tanggal_rencana);
+  var jamRencana = cleanText_(payload.jam_rencana, 10);
+  var jenisTamu = String(payload.jenis_tamu || 'EKSTERNAL').trim().toUpperCase();
+  var namaTamu = cleanText_(payload.nama_tamu, 120);
+  var nikIdentitas = cleanText_(payload.nik_atau_identitas, 40);
+  var asalInstansi = cleanText_(payload.asal_instansi, 160);
+  var alamat = cleanText_(payload.alamat, 240);
+  var noWhatsapp = normalizeWhatsApp_(payload.no_whatsapp);
+  var email = cleanText_(payload.email, 120);
+  var tujuanPejabat = cleanText_(payload.tujuan_pejabat, 120) || 'Pimpinan Instansi';
+  var kategoriKeperluan = String(payload.kategori_keperluan || 'AUDIENSI_PIMPINAN').trim().toUpperCase();
+  var maksudTujuan = cleanText_(payload.maksud_tujuan, 600);
+  var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
+
+  if (!tanggalRencana) {
+    throw new Error('Mohon pilih tanggal rencana kunjungan.');
+  }
+  if (!jamRencana) {
+    throw new Error('Mohon pilih perkiraan jam kedatangan.');
+  }
+  if (!namaTamu || namaTamu.length < 2) {
+    throw new Error('Mohon lengkapi nama lengkap Anda.');
+  }
+  if (!asalInstansi || asalInstansi.length < 2) {
+    throw new Error('Mohon cantumkan asal instansi atau satuan kerja Anda.');
+  }
+  if (!noWhatsapp || noWhatsapp.length < 10) {
+    throw new Error('Nomor WhatsApp aktif wajib diisi dengan benar.');
+  }
+  if (!maksudTujuan || maksudTujuan.length < 5) {
+    throw new Error('Mohon tuliskan topik atau maksud kunjungan Anda.');
+  }
+  if (jenisTamu !== 'INTERNAL' && jenisTamu !== 'EKSTERNAL') {
+    jenisTamu = 'EKSTERNAL';
+  }
+  if (VALID_CATEGORIES.indexOf(kategoriKeperluan) === -1) {
+    kategoriKeperluan = 'LAINNYA';
+  }
+  if (isNaN(jumlahRombongan) || jumlahRombongan < 1) {
+    jumlahRombongan = 1;
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Sistem sedang sibuk. Mohon coba sesaat lagi.');
+  }
+
+  try {
+    var now = new Date();
+    var nowIso = now.toISOString();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+    var kodeRencana = generateNextCode_(sheet, 'R', now);
+
+    sheet.appendRow([
+      kodeRencana,
+      nowIso,
+      tanggalRencana,
+      jamRencana,
+      jenisTamu,
+      namaTamu,
+      nikIdentitas,
+      asalInstansi,
+      alamat,
+      noWhatsapp,
+      email,
+      tujuanPejabat,
+      kategoriKeperluan,
+      maksudTujuan,
+      jumlahRombongan,
+      'TERJADWAL',
+      ''
+    ]);
+    SpreadsheetApp.flush();
+
+    return {
+      kode_rencana: kodeRencana,
+      waktu_dibuat: nowIso,
+      tanggal_rencana: tanggalRencana,
+      jam_rencana: jamRencana,
+      jenis_tamu: jenisTamu,
+      nama_tamu: namaTamu,
+      asal_instansi: asalInstansi,
+      whatsapp_tersamarkan: maskSensitive_(noWhatsapp, 4, 3),
+      tujuan_pejabat: tujuanPejabat,
+      kategori_keperluan: kategoriKeperluan,
+      maksud_tujuan: maksudTujuan,
+      jumlah_rombongan: jumlahRombongan,
+      status_rencana: 'TERJADWAL',
+      catatan_petugas: ''
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleLookupPlannedVisit_(payload) {
+  var kode = String(payload.kode_rencana || '').trim().toUpperCase();
+  if (!kode) {
+    throw new Error('Mohon masukkan kode rencana kunjungan Anda.');
+  }
+
+  var plans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  for (var i = 0; i < plans.length; i++) {
+    if (String(plans[i].kode_rencana).trim().toUpperCase() === kode) {
+      var p = plans[i];
+      return {
+        kode_rencana: p.kode_rencana,
+        tanggal_rencana: p.tanggal_rencana,
+        jam_rencana: p.jam_rencana,
+        jenis_tamu: p.jenis_tamu,
+        nama_tamu: p.nama_tamu,
+        asal_instansi: p.asal_instansi,
+        no_whatsapp: p.no_whatsapp,
+        tujuan_pejabat: p.tujuan_pejabat,
+        kategori_keperluan: p.kategori_keperluan,
+        maksud_tujuan: p.maksud_tujuan,
+        jumlah_rombongan: Number(p.jumlah_rombongan) || 1,
+        status_rencana: p.status_rencana,
+        catatan_petugas: p.catatan_petugas || ''
+      };
+    }
+  }
+
+  throw new Error('Kode rencana kunjungan "' + kode + '" tidak ditemukan.');
+}
+
+function markPlannedVisitArrived_(kodeRencana, kodeTiket) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  if (!sheet || sheet.getLastRow() < 2) return;
+
+  var data = sheet.getDataRange().getValues();
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][0]).trim().toUpperCase() === kodeRencana) {
+      sheet.getRange(r + 1, 16).setValue('HADIR');
+      sheet.getRange(r + 1, 17).setValue('Tercatat hadir dengan tiket ' + kodeTiket);
+      break;
+    }
+  }
+}
+
+function handleFindVisitsForSurvey_(payload) {
+  var queryRaw = String(payload.query || '').trim();
+  if (!queryRaw) {
+    throw new Error('Mohon masukkan nomor WhatsApp atau kode tiket kunjungan Anda.');
+  }
+
+  var queryUpper = queryRaw.toUpperCase();
+  var queryPhone = normalizeWhatsApp_(queryRaw);
+  var isTicketSearch = queryUpper.indexOf('T-') === 0;
+
+  var guests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var matches = [];
+
+  for (var i = guests.length - 1; i >= 0; i--) {
+    var g = guests[i];
+    if (isTicketSearch) {
+      if (String(g.kode_tiket).trim().toUpperCase() === queryUpper) {
+        matches.push(sanitizePublicTicket_(g));
+        break;
+      }
+    } else if (queryPhone.length >= 9) {
+      var storedPhone = normalizeWhatsApp_(g.no_whatsapp);
+      if (storedPhone && storedPhone === queryPhone) {
+        matches.push(sanitizePublicTicket_(g));
+        if (matches.length >= 5) break;
+      }
+    }
+  }
+
+  if (matches.length === 0) {
+    throw new Error(
+      'Data kunjungan tidak ditemukan untuk "' +
+        queryRaw +
+        '". Pastikan nomor WhatsApp atau kode tiket sesuai dengan yang didaftarkan.'
+    );
+  }
+
+  return {
+    kunjungan: matches
+  };
+}
+
+function handleSubmitSurvey_(payload) {
+  var kodeTiket = String(payload.kode_tiket || '').trim().toUpperCase();
+  var ratingUtama = parseInt(payload.rating_utama, 10);
+  var skorKeramahan = parseInt(payload.skor_keramahan, 10) || ratingUtama;
+  var skorKecepatan = parseInt(payload.skor_kecepatan, 10) || ratingUtama;
+  var skorKenyamanan = parseInt(payload.skor_kenyamanan, 10) || ratingUtama;
+  var skorInformasi = parseInt(payload.skor_informasi, 10) || ratingUtama;
+  var saranMasukan = cleanText_(payload.saran_masukan, 500);
+
+  if (!kodeTiket) {
+    throw new Error('Kode tiket kunjungan wajib dipilih sebelum mengirim survei.');
+  }
+  if (isNaN(ratingUtama) || ratingUtama < 1 || ratingUtama > 5) {
+    throw new Error('Penilaian kepuasan harus dipilih antara 1 hingga 5 bintang.');
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Sistem sedang sibuk. Mohon ulangi beberapa saat lagi.');
+  }
+
+  try {
+    var found = findGuestRowByTicket_(kodeTiket);
+    if (!found) {
+      throw new Error('Tiket kunjungan "' + kodeTiket + '" tidak ditemukan.');
+    }
+
+    var now = new Date();
+    var nowIso = now.toISOString();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var surveySheet = ss.getSheetByName(CONFIG.SHEETS.SURVEI_KEPUASAN);
+    var idSurvei = generateNextCode_(surveySheet, 'S', now);
+
+    surveySheet.appendRow([
+      idSurvei,
+      nowIso,
+      kodeTiket,
+      found.record.nama_tamu,
+      found.record.tujuan_pejabat,
+      ratingUtama,
+      clampScore_(skorKeramahan),
+      clampScore_(skorKecepatan),
+      clampScore_(skorKenyamanan),
+      clampScore_(skorInformasi),
+      saranMasukan
+    ]);
+
+    // Sekaligus perbarui rating & tandai Check-Out selesai di DATA_TAMU
+    var guestSheet = found.sheet;
+    var rowNum = found.rowNumber;
+    if (!found.record.waktu_keluar) {
+      guestSheet.getRange(rowNum, 3).setValue(nowIso);
+      found.record.waktu_keluar = nowIso;
+    }
+    guestSheet.getRange(rowNum, 15).setValue('SELESAI');
+    guestSheet.getRange(rowNum, 17).setValue(ratingUtama);
+    found.record.status_kunjungan = 'SELESAI';
+    found.record.rating_layanan = ratingUtama;
+
+    SpreadsheetApp.flush();
+
+    return {
+      id_survei: idSurvei,
+      tiket: sanitizePublicTicket_(found.record)
+    };
   } finally {
     lock.releaseLock();
   }
@@ -577,15 +1087,15 @@ function handleCheckoutGuest_(payload) {
     var nowIso = new Date().toISOString();
 
     if (!found.record.waktu_keluar) {
-      sheet.getRange(rowNum, 3).setValue(nowIso); // C: waktu_keluar
+      sheet.getRange(rowNum, 3).setValue(nowIso);
       found.record.waktu_keluar = nowIso;
     }
 
-    sheet.getRange(rowNum, 15).setValue('SELESAI'); // O: status_kunjungan
+    sheet.getRange(rowNum, 15).setValue('SELESAI');
     found.record.status_kunjungan = 'SELESAI';
 
     if (rating !== null) {
-      sheet.getRange(rowNum, 17).setValue(rating); // Q: rating_layanan
+      sheet.getRange(rowNum, 17).setValue(rating);
       found.record.rating_layanan = rating;
     }
 
@@ -617,7 +1127,6 @@ function handleLoginInternal_(payload) {
     if (!isActive) continue;
 
     var storedPin = String(u.pin_akses || '').trim();
-    // Mendukung penyimpanan hash SHA-256 maupun PIN langsung (jika admin mengisi manual di Sheets)
     if (storedPin === hashedInput || storedPin === pin) {
       matched = u;
       break;
@@ -646,10 +1155,19 @@ function handleLoginInternal_(payload) {
 function handleGetDashboardData_(payload, currentUser) {
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
   var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var allPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  var allSurveys = readSheetObjects_(CONFIG.SHEETS.SURVEI_KEPUASAN);
 
-  // Urutkan terbaru di paling atas
   allGuests.sort(function (a, b) {
     return String(b.waktu_masuk || '').localeCompare(String(a.waktu_masuk || ''));
+  });
+
+  allPlans.sort(function (a, b) {
+    return String(b.tanggal_rencana || '').localeCompare(String(a.tanggal_rencana || ''));
+  });
+
+  allSurveys.sort(function (a, b) {
+    return String(b.waktu_survei || '').localeCompare(String(a.waktu_survei || ''));
   });
 
   var todayKey = formatDatePart_(new Date(), 'yyyy-MM-dd');
@@ -720,7 +1238,6 @@ function handleGetDashboardData_(payload, currentUser) {
     }
   }
 
-  // Ambil tren 7 hari terakhir
   var trenHarian = [];
   for (var offset = 6; offset >= 0; offset--) {
     var dt = new Date();
@@ -749,6 +1266,8 @@ function handleGetDashboardData_(payload, currentUser) {
     pimpinan: pimpinanUtama,
     daftar_pejabat: officials,
     daftar_tamu: allGuests.slice(0, 300),
+    daftar_rencana: allPlans.slice(0, 150),
+    daftar_survei: allSurveys.slice(0, 150),
     statistik: {
       total_semua: allGuests.length,
       total_hari_ini: totalHariIni,
@@ -841,17 +1360,16 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
     var rowNum = found.rowNumber;
 
     if (tujuanBaru) {
-      sheet.getRange(rowNum, 8).setValue(tujuanBaru); // H: tujuan_pejabat
+      sheet.getRange(rowNum, 8).setValue(tujuanBaru);
       found.record.tujuan_pejabat = tujuanBaru;
     }
 
-    sheet.getRange(rowNum, 15).setValue(statusKunjungan); // O: status_kunjungan
+    sheet.getRange(rowNum, 15).setValue(statusKunjungan);
     found.record.status_kunjungan = statusKunjungan;
 
-    var noteWithActor = catatanPimpinan;
     if (catatanPimpinan) {
-      sheet.getRange(rowNum, 16).setValue(noteWithActor); // P: catatan_pimpinan
-      found.record.catatan_pimpinan = noteWithActor;
+      sheet.getRange(rowNum, 16).setValue(catatanPimpinan);
+      found.record.catatan_pimpinan = catatanPimpinan;
     } else if (payload.catatan_pimpinan !== undefined) {
       sheet.getRange(rowNum, 16).setValue('');
       found.record.catatan_pimpinan = '';
@@ -859,7 +1377,7 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
 
     if (statusKunjungan === 'SELESAI' && !found.record.waktu_keluar) {
       var nowIso = new Date().toISOString();
-      sheet.getRange(rowNum, 3).setValue(nowIso); // C: waktu_keluar
+      sheet.getRange(rowNum, 3).setValue(nowIso);
       found.record.waktu_keluar = nowIso;
     }
 
@@ -871,6 +1389,40 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function handleUpdatePlannedVisitStatus_(payload, currentUser) {
+  var kodeRencana = String(payload.kode_rencana || '').trim().toUpperCase();
+  var statusRencana = String(payload.status_rencana || '').trim().toUpperCase();
+  var catatanPetugas = cleanText_(payload.catatan_petugas, 400);
+
+  if (!kodeRencana) {
+    throw new Error('Kode rencana kunjungan wajib ditentukan.');
+  }
+  if (VALID_PLAN_STATUS.indexOf(statusRencana) === -1) {
+    throw new Error('Status rencana kunjungan tidak valid.');
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  var data = sheet.getDataRange().getValues();
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][0]).trim().toUpperCase() === kodeRencana) {
+      sheet.getRange(r + 1, 16).setValue(statusRencana);
+      sheet.getRange(r + 1, 17).setValue(
+        catatanPetugas || ('Diperbarui oleh ' + currentUser.nama_petugas)
+      );
+      SpreadsheetApp.flush();
+      return {
+        kode_rencana: kodeRencana,
+        status_rencana: statusRencana,
+        catatan_petugas: catatanPetugas
+      };
+    }
+  }
+
+  throw new Error('Rencana kunjungan "' + kodeRencana + '" tidak ditemukan.');
 }
 
 function handleManageOfficial_(payload, currentUser) {
@@ -1037,7 +1589,7 @@ function handleManageInternalUser_(payload) {
 
 /**
  * ============================================================================
- * PENYIMPANAN GOOGLE DRIVE & GENERATOR KODE TIKET
+ * PENYIMPANAN GOOGLE DRIVE & GENERATOR KODE UNIK
  * ============================================================================
  */
 function getOrCreateMonthlyPhotoFolder_(dateObj) {
@@ -1081,14 +1633,12 @@ function saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, dateObj) {
   var targetFolder = getOrCreateMonthlyPhotoFolder_(dateObj);
   var file = targetFolder.createFile(blob);
 
-  // Atur permission file secara aman (mencegah "Access denied: DriveApp." pada akun instansi/Workspace)
   try {
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   } catch (shareErr1) {
     try {
       file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
     } catch (shareErr2) {
-      // Gunakan izin bawaan dari folder induk agar penyimpanan foto tetap berhasil
       Logger.log('Peringatan setSharing dilewati: ' + formatErrorMessage_(shareErr2));
     }
   }
@@ -1101,9 +1651,9 @@ function saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, dateObj) {
   };
 }
 
-function generateNextTicketCode_(sheet, dateObj) {
+function generateNextCode_(sheet, letterPrefix, dateObj) {
   var yymmdd = formatDatePart_(dateObj, 'yyMMdd');
-  var prefix = 'T-' + yymmdd + '-';
+  var prefix = letterPrefix + '-' + yymmdd + '-';
   var lastRow = sheet.getLastRow();
   var maxSeq = 0;
 
@@ -1195,9 +1745,6 @@ function findGuestRowByTicket_(kodeTiket) {
   return null;
 }
 
-/**
- * Menyensor NIK dan nomor WhatsApp untuk tampilan layar publik sesuai 06-BUSINESS-RULES.md.
- */
 function sanitizePublicTicket_(record) {
   return {
     kode_tiket: record.kode_tiket,
@@ -1248,6 +1795,28 @@ function cleanText_(value, maxLength) {
     return str.slice(0, maxLength);
   }
   return str;
+}
+
+function cleanDateKey_(value) {
+  var str = String(value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return str;
+  }
+  return '';
+}
+
+function clampScore_(num) {
+  var n = parseInt(num, 10);
+  if (isNaN(n) || n < 1) return 1;
+  if (n > 5) return 5;
+  return n;
+}
+
+function getMondayKey_(dateObj) {
+  var isoDay = parseInt(formatDatePart_(dateObj, 'u'), 10); // 1=Mon..7=Sun
+  var diff = isoDay - 1;
+  var monday = new Date(dateObj.getTime() - (diff * 24 * 60 * 60 * 1000));
+  return formatDatePart_(monday, 'yyyy-MM-dd');
 }
 
 function getDefaultLeaderNote_(status) {

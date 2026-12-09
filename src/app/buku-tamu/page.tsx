@@ -1,0 +1,824 @@
+'use client';
+
+import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Building,
+  Building2,
+  CalendarCheck,
+  CheckCircle2,
+  Clock,
+  Info,
+  Loader2,
+  Phone,
+  Search,
+  Send,
+  User,
+  Users,
+} from 'lucide-react';
+import { SplitLayoutShell, type SidebarStep } from '@/components/SplitLayoutShell';
+import { TupoksiHelper } from '@/components/TupoksiHelper';
+import {
+  FaceCaptureCamera,
+  type CapturedSelfie,
+} from '@/components/FaceCaptureCamera';
+import { DigitalVisitorPass } from '@/components/DigitalVisitorPass';
+import {
+  fetchPublicStatus,
+  lookupPlannedVisit,
+  submitGuestCheckIn,
+} from '@/lib/gas-api';
+import {
+  formatIndonesianDateTime,
+  normalizeWhatsAppInput,
+  VISIT_CATEGORY_LABELS,
+} from '@/lib/formatters';
+import type {
+  GuestType,
+  LeaderPresenceStatus,
+  OfficialRecord,
+  PublicTicketRecord,
+  VisitCategory,
+} from '@/types/sigap';
+
+const LAST_TICKET_STORAGE_KEY = 'sigap_tamu_last_ticket';
+
+const WIZARD_STEPS: SidebarStep[] = [
+  {
+    number: 1,
+    title: 'Data Kontak',
+    subtitle: 'Kategori tamu, identitas, dan nomor WhatsApp aktif',
+  },
+  {
+    number: 2,
+    title: 'Informasi Kunjungan',
+    subtitle: 'Pejabat tujuan, keperluan, dan persetujuan privasi',
+  },
+  {
+    number: 3,
+    title: 'Verifikasi Swafoto',
+    subtitle: 'Pengambilan foto langsung dengan deteksi wajah',
+  },
+];
+
+function DaftarHadirContent() {
+  const searchParams = useSearchParams();
+  const initialPlanCode = searchParams.get('rencana') || '';
+
+  const [step, setStep] = useState<number>(1);
+  const [pimpinan, setPimpinan] = useState<OfficialRecord | null>(null);
+  const [officials, setOfficials] = useState<OfficialRecord[]>([]);
+  const [liveTime, setLiveTime] = useState('');
+
+  // Auto-fill dari Rencana Kunjungan (opsional)
+  const [planCodeInput, setPlanCodeInput] = useState(initialPlanCode);
+  const [loadedPlanCode, setLoadedPlanCode] = useState('');
+  const [loadingPlan, setLoadingPlan] = useState(false);
+  const [planMessage, setPlanMessage] = useState<string | null>(null);
+
+  // Step 1
+  const [jenisTamu, setJenisTamu] = useState<GuestType>('EKSTERNAL');
+  const [jumlahRombongan, setJumlahRombongan] = useState<number>(1);
+  const [noWhatsapp, setNoWhatsapp] = useState('');
+  const [namaTamu, setNamaTamu] = useState('');
+  const [nikIdentitas, setNikIdentitas] = useState('');
+  const [asalInstansi, setAsalInstansi] = useState('');
+
+  // Step 2
+  const [tujuanPejabat, setTujuanPejabat] = useState('Pimpinan Instansi');
+  const [kategoriKeperluan, setKategoriKeperluan] =
+    useState<VisitCategory>('AUDIENSI_PIMPINAN');
+  const [maksudTujuan, setMaksudTujuan] = useState('');
+  const [pdpAgreed, setPdpAgreed] = useState(false);
+
+  // Step 3 (Swafoto Wajib Deteksi Wajah)
+  const [selfie, setSelfie] = useState<CapturedSelfie | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submittedTicket, setSubmittedTicket] =
+    useState<PublicTicketRecord | null>(null);
+  const [submittedPhoto, setSubmittedPhoto] = useState<string | null>(null);
+
+  useEffect(() => {
+    const tick = () => setLiveTime(formatIndonesianDateTime(new Date().toISOString()));
+    tick();
+    const timer = setInterval(tick, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    fetchPublicStatus()
+      .then((res) => {
+        setPimpinan(res.data.pimpinan);
+        setOfficials(res.data.daftar_pejabat || []);
+      })
+      .catch(() => {
+        // Gunakan default jika gagal memuat
+      });
+  }, []);
+
+  const handleLoadPlan = async (codeToLookup: string) => {
+    const cleaned = codeToLookup.trim().toUpperCase();
+    if (!cleaned) return;
+    setLoadingPlan(true);
+    setPlanMessage(null);
+    setError(null);
+    try {
+      const res = await lookupPlannedVisit(cleaned);
+      const p = res.data;
+      setLoadedPlanCode(p.kode_rencana);
+      setJenisTamu(p.jenis_tamu || 'EKSTERNAL');
+      setNamaTamu(p.nama_tamu || '');
+      setAsalInstansi(p.asal_instansi || '');
+      if (p.no_whatsapp) setNoWhatsapp(p.no_whatsapp);
+      setJumlahRombongan(p.jumlah_rombongan || 1);
+      setTujuanPejabat(p.tujuan_pejabat || 'Pimpinan Instansi');
+      setKategoriKeperluan(p.kategori_keperluan || 'AUDIENSI_PIMPINAN');
+      setMaksudTujuan(p.maksud_tujuan || '');
+      setPlanMessage(
+        `Data dari rencana kunjungan ${p.kode_rencana} telah diisi otomatis. Silakan periksa lalu lanjutkan.`
+      );
+    } catch (err) {
+      setPlanMessage(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Kode rencana kunjungan tidak ditemukan.'
+      );
+    } finally {
+      setLoadingPlan(false);
+    }
+  };
+
+  useEffect(() => {
+    if (initialPlanCode) {
+      void handleLoadPlan(initialPlanCode);
+    }
+  }, [initialPlanCode]);
+
+  const targetOptions = useMemo(() => {
+    const list =
+      officials.length > 0
+        ? officials.map((o) => ({
+            id: o.id_pejabat,
+            value:
+              o.id_pejabat.toUpperCase() === 'PIM-01'
+                ? 'Pimpinan Instansi'
+                : `${o.nama_pejabat} (${o.jabatan})`,
+            label:
+              o.id_pejabat.toUpperCase() === 'PIM-01'
+                ? `Pimpinan Instansi (${o.nama_pejabat})`
+                : `${o.nama_pejabat} — ${o.jabatan}`,
+            isPrimary: o.id_pejabat.toUpperCase() === 'PIM-01',
+          }))
+        : [
+            {
+              id: 'PIM-01',
+              value: 'Pimpinan Instansi',
+              label: 'Pimpinan Instansi — Kepala Kantor',
+              isPrimary: true,
+            },
+            {
+              id: 'SEK-01',
+              value: 'Sekretaris Instansi',
+              label: 'Sekretaris Instansi — Sekretariat & Protokol',
+              isPrimary: false,
+            },
+          ];
+    return [...list].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+  }, [officials]);
+
+  const leaderStatus: LeaderPresenceStatus =
+    pimpinan?.status_kehadiran || 'ADA_DI_KANTOR';
+
+  const handleGoStep2 = () => {
+    setError(null);
+    if (noWhatsapp.replace(/[^0-9]/g, '').length < 10) {
+      setError('Mohon masukkan nomor WhatsApp aktif yang valid.');
+      return;
+    }
+    if (namaTamu.trim().length < 2) {
+      setError('Mohon lengkapi nama lengkap Anda.');
+      return;
+    }
+    if (asalInstansi.trim().length < 2) {
+      setError('Mohon cantumkan asal instansi, satuan kerja, atau masyarakat umum.');
+      return;
+    }
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleGoStep3 = () => {
+    setError(null);
+    if (maksudTujuan.trim().length < 5) {
+      setError('Mohon uraikan maksud dan tujuan kedatangan Anda secara singkat.');
+      return;
+    }
+    if (!pdpAgreed) {
+      setError(
+        'Mohon centang persetujuan pengelolaan data pribadi sebelum melanjutkan.'
+      );
+      return;
+    }
+    setStep(3);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!selfie || selfie.skorDeteksiWajah < 0.8) {
+      setError(
+        'Swafoto verifikasi wajib diambil terlebih dahulu dengan deteksi wajah yang jelas.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await submitGuestCheckIn({
+        nama_tamu: namaTamu.trim(),
+        nik_atau_identitas: nikIdentitas.trim(),
+        asal_instansi: asalInstansi.trim(),
+        no_whatsapp: noWhatsapp.trim(),
+        tujuan_pejabat: tujuanPejabat,
+        kategori_keperluan: kategoriKeperluan,
+        maksud_tujuan: maksudTujuan.trim(),
+        jumlah_rombongan: jumlahRombongan,
+        foto_base64: selfie.fotoBase64,
+        skor_deteksi_wajah: selfie.skorDeteksiWajah,
+        kode_rencana: loadedPlanCode || undefined,
+      });
+
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            LAST_TICKET_STORAGE_KEY,
+            response.data.kode_tiket
+          );
+        } catch {
+          // Abaikan
+        }
+      }
+
+      setSubmittedTicket(response.data);
+      setSubmittedPhoto(selfie.fotoBase64);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Data kunjungan belum dapat disimpan. Mohon coba kembali.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resetForm = () => {
+    setSubmittedTicket(null);
+    setSubmittedPhoto(null);
+    setSelfie(null);
+    setStep(1);
+    setLoadedPlanCode('');
+    setPlanCodeInput('');
+    setPlanMessage(null);
+    setMaksudTujuan('');
+    setError(null);
+  };
+
+  return (
+    <SplitLayoutShell
+      eyebrow="BUKU TAMU DIGITAL DI LOKASI"
+      title="Daftar Hadir Tamu"
+      description="Lengkapi data kedatangan Anda dan lakukan verifikasi swafoto kamera langsung untuk memperoleh Kartu Tiket Tamu Digital."
+      steps={submittedTicket ? undefined : WIZARD_STEPS}
+      currentStep={step}
+      sidebarNote="Verifikasi swafoto hanya menggunakan kamera langsung untuk memastikan ketepatan pencatatan tamu. Data NIK dan nomor WhatsApp Anda disamarkan pada layar umum."
+    >
+      {submittedTicket ? (
+        <DigitalVisitorPass
+          ticket={submittedTicket}
+          localPhotoPreview={submittedPhoto}
+          showSuccessBanner
+          onRegisterAnother={resetForm}
+        />
+      ) : (
+        <form onSubmit={handleSubmit} className="sigap-card overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#7F1D1D]">
+                Langkah {step} dari 3
+              </p>
+              <h2 className="font-heading text-lg font-bold text-[#1C1917]">
+                {step === 1
+                  ? 'Data Kontak Pengunjung'
+                  : step === 2
+                    ? 'Informasi Tujuan & Keperluan'
+                    : 'Verifikasi Swafoto Pengunjung'}
+              </h2>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] bg-[#FAF9F6] px-3 py-1.5 rounded-lg border border-[#E7E5E4]">
+              <Clock className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
+              <span>{liveTime || 'Memuat waktu...'}</span>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-6">
+            {step === 1 && (
+              <>
+                {/* Bar Opsional Tarik Data dari Rencana Kunjungan */}
+                <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#292524]">
+                    <CalendarCheck
+                      className="w-4 h-4 text-[#7F1D1D]"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      Sudah mengisi Rencana Kunjungan sebelumnya? (Opsional)
+                    </span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={planCodeInput}
+                      onChange={(e) => setPlanCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Masukkan kode rencana, contoh: R-261209-0001"
+                      className="sigap-input text-xs uppercase flex-1"
+                    />
+                    <button
+                      type="button"
+                      disabled={loadingPlan || !planCodeInput.trim()}
+                      onClick={() => void handleLoadPlan(planCodeInput)}
+                      className="sigap-btn-secondary text-xs shrink-0"
+                    >
+                      {loadingPlan ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      )}
+                      <span>Isi Otomatis</span>
+                    </button>
+                  </div>
+                  {planMessage && (
+                    <p className="text-xs text-[#15803D] font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{planMessage}</span>
+                    </p>
+                  )}
+                </div>
+
+                {/* Kategori Tamu: Eksternal vs Internal */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                    Kategori Kunjungan
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setJenisTamu('EKSTERNAL')}
+                      className={`p-3.5 rounded-lg border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                        jenisTamu === 'EKSTERNAL'
+                          ? 'border-[#7F1D1D] bg-[#FDF2F2]/60 ring-1 ring-[#7F1D1D]/20'
+                          : 'border-[#E7E5E4] bg-white hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-[#FDF2F2] border border-[#F8D7DA] flex items-center justify-center shrink-0">
+                        <Users className="w-5 h-5 text-[#7F1D1D]" strokeWidth={1.75} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[#1C1917]">Eksternal</p>
+                        <p className="text-xs text-[#57534E]">
+                          Masyarakat / Instansi / Lembaga Lain
+                        </p>
+                      </div>
+                      {jenisTamu === 'EKSTERNAL' && (
+                        <CheckCircle2
+                          className="w-5 h-5 text-[#7F1D1D] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setJenisTamu('INTERNAL')}
+                      className={`p-3.5 rounded-lg border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                        jenisTamu === 'INTERNAL'
+                          ? 'border-[#B45309] bg-[#FFFBEB] ring-1 ring-[#B45309]/25'
+                          : 'border-[#E7E5E4] bg-white hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-center shrink-0">
+                        <Building2
+                          className="w-5 h-5 text-[#B45309]"
+                          strokeWidth={1.75}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[#1C1917]">Internal</p>
+                        <p className="text-xs text-[#57534E]">
+                          Pegawai / Satuan Kerja Internal
+                        </p>
+                      </div>
+                      {jenisTamu === 'INTERNAL' && (
+                        <CheckCircle2
+                          className="w-5 h-5 text-[#B45309] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Form Data Kontak */}
+                <div className="space-y-4 pt-2 border-t border-[#F5F5F4]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                    Identitas &amp; Kontak
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="bt_nama"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Nama Lengkap <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <User
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="bt_nama"
+                          type="text"
+                          required
+                          value={namaTamu}
+                          onChange={(e) => setNamaTamu(e.target.value)}
+                          placeholder="Contoh: Budi Santoso"
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="bt_wa"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        No HP (WhatsApp) <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <Phone
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="bt_wa"
+                          type="tel"
+                          required
+                          value={noWhatsapp}
+                          onChange={(e) =>
+                            setNoWhatsapp(normalizeWhatsAppInput(e.target.value))
+                          }
+                          placeholder="Contoh: 081234567890"
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="bt_instansi"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        {jenisTamu === 'INTERNAL'
+                          ? 'Satuan Kerja / Unit Asal'
+                          : 'Asal Instansi / Lembaga / Masyarakat'}{' '}
+                        <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <div className="relative">
+                        <Building
+                          className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.75}
+                        />
+                        <input
+                          id="bt_instansi"
+                          type="text"
+                          required
+                          value={asalInstansi}
+                          onChange={(e) => setAsalInstansi(e.target.value)}
+                          placeholder="Contoh: Dinas Pendidikan / Masyarakat Umum"
+                          className="sigap-input pl-9"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="bt_nik"
+                          className="block text-xs font-semibold text-[#292524]"
+                        >
+                          NIK / NIP{' '}
+                          <span className="text-[#78716C] font-normal">(Opsional)</span>
+                        </label>
+                        <input
+                          id="bt_nik"
+                          type="text"
+                          value={nikIdentitas}
+                          onChange={(e) => setNikIdentitas(e.target.value)}
+                          placeholder="Nomor identitas"
+                          className="sigap-input"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="bt_jumlah"
+                          className="block text-xs font-semibold text-[#292524]"
+                        >
+                          Jumlah Tamu
+                        </label>
+                        <input
+                          id="bt_jumlah"
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={jumlahRombongan}
+                          onChange={(e) =>
+                            setJumlahRombongan(
+                              Math.max(1, parseInt(e.target.value || '1', 10))
+                            )
+                          }
+                          className="sigap-input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[#E7E5E4] flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleGoStep2}
+                    className="sigap-btn-primary w-full sm:w-auto min-w-[200px]"
+                  >
+                    <span>Selanjutnya</span>
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="bt_tujuan"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Pejabat / Bidang yang Dituju{' '}
+                      <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <select
+                      id="bt_tujuan"
+                      value={tujuanPejabat}
+                      onChange={(e) => setTujuanPejabat(e.target.value)}
+                      className="sigap-input bg-white"
+                    >
+                      {targetOptions.map((opt) => (
+                        <option key={opt.id} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <TupoksiHelper
+                      officials={officials}
+                      selectedValue={tujuanPejabat}
+                      onSelect={setTujuanPejabat}
+                    />
+                  </div>
+
+                  {/* Pengarahan Dinamis sesuai 06-BUSINESS-RULES.md */}
+                  {tujuanPejabat === 'Pimpinan Instansi' &&
+                    leaderStatus === 'SEDANG_RAPAT' && (
+                      <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3.5 flex items-start gap-2.5 text-xs text-[#92400E]">
+                        <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]" />
+                        <p className="leading-relaxed">
+                          Pimpinan sedang mengikuti rapat. Permohonan Anda tetap dicatat
+                          dan akan diteruskan setelah rapat selesai.
+                        </p>
+                      </div>
+                    )}
+
+                  {tujuanPejabat === 'Pimpinan Instansi' &&
+                    (leaderStatus === 'DINAS_LUAR' ||
+                      leaderStatus === 'TIDAK_DI_TEMPAT') && (
+                      <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2.5 text-xs text-[#991B1B]">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]" />
+                        <p className="leading-relaxed">
+                          {leaderStatus === 'DINAS_LUAR'
+                            ? 'Pimpinan sedang melaksanakan dinas luar. Anda tetap dapat menitipkan pesan/permohonan jadwal ulang untuk Pimpinan Instansi, atau memilih pejabat perwakilan di atas.'
+                            : 'Pimpinan sedang tidak berada di tempat. Kunjungan dapat dicatat sebagai titip pesan atau diarahkan ke pejabat yang mewakili.'}
+                        </p>
+                      </div>
+                    )}
+
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#292524]">
+                      Kategori Keperluan <span className="text-[#B91C1C]">*</span>
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(Object.keys(VISIT_CATEGORY_LABELS) as VisitCategory[]).map(
+                        (key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setKategoriKeperluan(key)}
+                            className={`px-3 py-2 rounded-lg text-xs font-semibold border text-left transition-colors cursor-pointer ${
+                              kategoriKeperluan === key
+                                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                                : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
+                            }`}
+                          >
+                            {VISIT_CATEGORY_LABELS[key]}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="bt_maksud"
+                      className="block text-xs font-semibold text-[#292524]"
+                    >
+                      Maksud &amp; Tujuan Kedatangan{' '}
+                      <span className="text-[#B91C1C]">*</span>
+                    </label>
+                    <textarea
+                      id="bt_maksud"
+                      required
+                      rows={3}
+                      maxLength={600}
+                      value={maksudTujuan}
+                      onChange={(e) => setMaksudTujuan(e.target.value)}
+                      placeholder="Tuliskan secara singkat keperluan kunjungan atau berkas yang ingin disampaikan..."
+                      className="sigap-input resize-y"
+                    />
+                  </div>
+
+                  <label className="flex items-start gap-2.5 p-3.5 rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] text-xs text-[#44403C] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pdpAgreed}
+                      onChange={(e) => setPdpAgreed(e.target.checked)}
+                      className="mt-0.5 accent-[#7F1D1D]"
+                    />
+                    <span className="leading-relaxed">
+                      Saya menyetujui data kunjungan beserta swafoto verifikasi saya
+                      digunakan untuk administrasi pelayanan tamu sesuai{' '}
+                      <Link
+                        href="/privasi"
+                        className="font-semibold text-[#7F1D1D] underline"
+                      >
+                        Kebijakan Privasi
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setStep(1);
+                    }}
+                    className="sigap-btn-secondary text-sm"
+                  >
+                    <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Kembali</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleGoStep3}
+                    className="sigap-btn-primary text-sm"
+                  >
+                    <span>Lanjut Verifikasi Swafoto</span>
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 text-xs text-[#44403C] flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong className="text-[#1C1917]">{namaTamu}</strong> ({asalInstansi}
+                    ) — Tujuan:{' '}
+                    <strong className="text-[#7F1D1D]">{tujuanPejabat}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="text-[#7F1D1D] font-semibold underline cursor-pointer"
+                  >
+                    Ubah Data
+                  </button>
+                </div>
+
+                <FaceCaptureCamera value={selfie} onChange={setSelfie} />
+
+                {error && (
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 flex items-start gap-2 text-xs text-[#991B1B]">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B91C1C]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setStep(2);
+                    }}
+                    className="sigap-btn-secondary text-sm"
+                  >
+                    <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Kembali</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={
+                      submitting ||
+                      !selfie ||
+                      (selfie?.skorDeteksiWajah ?? 0) < 0.8
+                    }
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-[#15803D] hover:bg-[#166534] text-white border border-[#166534] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
+                        <span>Menyimpan Kunjungan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" strokeWidth={1.75} />
+                        <span>Kirim &amp; Dapatkan Kode Tiket</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </form>
+      )}
+    </SplitLayoutShell>
+  );
+}
+
+export default function BukuTamuPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-sm text-[#78716C]">
+          Memuat formulir daftar hadir tamu...
+        </div>
+      }
+    >
+      <DaftarHadirContent />
+    </Suspense>
+  );
+}
