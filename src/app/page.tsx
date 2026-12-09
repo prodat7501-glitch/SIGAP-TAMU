@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowRight,
   BookOpenCheck,
   Building2,
@@ -174,6 +175,10 @@ export default function DashboardHomePage() {
   const dashboardPresentCount = dashboardOfficials.filter(
     (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
   ).length;
+  const pendingPlansCount =
+    typeof data?.ringkasan_hari_ini?.rencana_menunggu === 'number'
+      ? data.ringkasan_hari_ini.rencana_menunggu
+      : data?.ringkasan_hari_ini?.rencana_hari_ini || 0;
 
   const stats: PublicDashboardStats = data?.statistik_publik || {
     ...FALLBACK_STATS,
@@ -252,6 +257,7 @@ export default function DashboardHomePage() {
       title="SIGAP TAMU"
       description="Sistem Informasi Gerbang Administrasi Pelayanan Tamu"
       hidePageBanner
+      pendingPlansCount={pendingPlansCount}
     >
       <div className="space-y-6">
         {/* Bagian 1: Command Hero Eksekutif + Jam WITA Live + 3 Kartu Aksi Cepat */}
@@ -306,6 +312,25 @@ export default function DashboardHomePage() {
                   kunjungan yang Anda perlukan agar penerimaan tamu tercatat secara
                   tertib dan transparan.
                 </p>
+                <div className="pt-1">
+                  <a
+                    href="#kehadiran-pimpinan"
+                    className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#B45309]/35 hover:bg-[#B45309]/55 text-[#FEF3C7] border border-[#F59E0B]/60 transition-colors"
+                  >
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4ADE80] opacity-85" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-[#4ADE80]" />
+                    </span>
+                    <span>
+                      Lihat Status Kehadiran Pimpinan Terlebih Dahulu (
+                      {loading
+                        ? '...'
+                        : `${dashboardPresentCount}/${dashboardOfficials.length} Ada`}
+                      )
+                    </span>
+                    <ArrowDown className="w-3.5 h-3.5" strokeWidth={2} />
+                  </a>
+                </div>
               </div>
 
               {/* Jam & Tanggal Live WITA */}
@@ -475,21 +500,36 @@ export default function DashboardHomePage() {
         </section>
 
         {/* Bagian 3: Direktori Kehadiran Pimpinan & Pejabat Hari Ini + Aksi 1-Klik */}
-        <section className="sigap-card overflow-hidden">
-          <div className="p-4 sm:p-5 bg-white border-b border-[#E7E5E4]">
+        <section
+          id="kehadiran-pimpinan"
+          className="sigap-presence-spotlight overflow-hidden scroll-mt-24"
+        >
+          {/* Garis Aksen Maroon–Brass Gold Penarik Fokus Utama */}
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full bg-gradient-to-r from-[#7F1D1D] via-[#D97706] to-[#7F1D1D]"
+          />
+
+          <div className="p-4 sm:p-5 bg-gradient-to-b from-[#FFFDF9] to-white border-b border-[#FDE68A]/80 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#FDF2F2] border border-[#F8D7DA] flex items-center justify-center shrink-0">
-                  <Building2
-                    className="w-4 h-4 text-[#7F1D1D]"
-                    strokeWidth={1.75}
-                  />
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[#7F1D1D] text-[#FDE68A] border border-[#B45309]/60 flex items-center justify-center shrink-0 shadow-xs">
+                  <Building2 className="w-4.5 h-4.5" strokeWidth={1.75} />
                 </div>
                 <div>
-                  <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] leading-tight">
-                    Kehadiran Pimpinan &amp; Pejabat Hari Ini
-                  </h2>
-                  <p className="text-[11.5px] text-[#78716C]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] leading-tight">
+                      Kehadiran Pimpinan &amp; Pejabat Hari Ini
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#15803D] opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#15803D]" />
+                      </span>
+                      <span>Status Langsung</span>
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-[#57534E] mt-0.5">
                     Pilih pejabat langsung untuk bertamu atau menjadwalkan
                     kunjungan.
                   </p>
@@ -502,6 +542,21 @@ export default function DashboardHomePage() {
                   <span>{clock.dateLabel}</span>
                 </span>
               )}
+            </div>
+
+            <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2 flex items-center gap-2 text-xs text-[#92400E]">
+              <UserCheck
+                className="w-4 h-4 text-[#B45309] shrink-0"
+                strokeWidth={1.75}
+              />
+              <p className="leading-snug">
+                <strong className="font-bold text-[#7F1D1D]">
+                  Langkah Pertama:
+                </strong>{' '}
+                Periksa status kehadiran pimpinan di bawah ini terlebih dahulu
+                sebelum mengisi <strong>Daftar Hadir</strong> atau{' '}
+                <strong>Rencana Kunjungan</strong>.
+              </p>
             </div>
           </div>
 
@@ -526,6 +581,9 @@ export default function DashboardHomePage() {
                     LEADER_STATUS_META[off.status_kehadiran] ||
                     LEADER_STATUS_META.ADA_DI_KANTOR;
                   const isPrimary = off.id_pejabat.toUpperCase() === 'PIM-01';
+                  const isLivePulse =
+                    off.status_kehadiran === 'ADA_DI_KANTOR' ||
+                    off.status_kehadiran === 'SEDANG_RAPAT';
                   const encodedTarget = encodeURIComponent(
                     getOfficialTargetParam(off)
                   );
@@ -533,9 +591,9 @@ export default function DashboardHomePage() {
                   return (
                     <article
                       key={off.id_pejabat}
-                      className={`rounded-lg border p-4 flex flex-col justify-between gap-3.5 transition-shadow hover:shadow-sm ${
+                      className={`rounded-lg border p-4 flex flex-col justify-between gap-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[#B45309]/65 ${
                         isPrimary
-                          ? 'border-[#B45309]/55 bg-[#FFFDF9]'
+                          ? 'border-[#B45309]/60 bg-[#FFFDF9] shadow-[0_2px_10px_rgba(180,83,9,0.08)]'
                           : 'border-[#E7E5E4] bg-[#FAF9F6]'
                       }`}
                     >
@@ -553,11 +611,18 @@ export default function DashboardHomePage() {
                               {off.nama_pejabat}
                             </h3>
                             <span
-                              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 shadow-2xs ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
                             >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
-                              />
+                              <span className="relative flex h-2 w-2 shrink-0">
+                                {isLivePulse && (
+                                  <span
+                                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${meta.dotColor}`}
+                                  />
+                                )}
+                                <span
+                                  className={`relative inline-flex rounded-full h-2 w-2 ${meta.dotColor}`}
+                                />
+                              </span>
                               {meta.shortLabel}
                             </span>
                           </div>

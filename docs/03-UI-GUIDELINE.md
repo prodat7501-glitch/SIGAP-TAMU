@@ -23,7 +23,12 @@
   - **Navigasi Desktop:** Horizontal penuh (`Dashboard`, `Rencana Kunjungan`, `Daftar Hadir`, `Survei`, `Cek Tiket`, `Panel Internal`).
   - **Navigasi Ponsel (Mobile-First Responsive):** Drawer menu atas + bilah navigasi bawah tetap (*sticky mobile bottom bar*) berisi 4 pintasan utama (`Beranda`, `Rencana`, `Hadir`, `Survei`) agar nyaman dioperasikan dengan satu tangan di layar handphone.
 - **Direktori Pejabat di Dashboard (`/`):**
-  - Grid simetris responsif (1 kolom mobile, 2 kolom tablet, 3 kolom desktop) dengan foto potret bundar `68px` (fallback inisial elegan bila belum ada foto), nama lengkap, jabatan tampil penuh tanpa terpotong, NIP (bila diisi), badge status ringkas, serta 2 tombol aksi langsung (**Bertamu** dan **Jadwalkan**).
+  - Menggunakan efek fokus eksekutif (`.sigap-presence-spotlight`): garis aksen atas Maroon–Brass Gold, bingkai berhalo hangat lembut, badge **Status Langsung** berdenyut, pita arahan *Langkah Pertama* agar tamu memeriksa kehadiran pimpinan sebelum mengisi Daftar Hadir / Rencana Kunjungan, serta pintasan gulir cepat dari Hero.
+  - Grid simetris responsif (1 kolom mobile, 2 kolom tablet, 3 kolom desktop) dengan foto potret bundar `68px` (fallback inisial elegan bila belum ada foto), nama lengkap, jabatan tampil penuh tanpa terpotong, NIP (bila diisi), badge status berdenyut hidup (`Ada` / `Sedang Rapat`), efek angkat halus saat disentuh/hover, serta 2 tombol aksi langsung (**Bertamu** dan **Jadwalkan**).
+- **Efek Notifikasi Kondisional pada Menu `Panel Internal` (`.sigap-panel-alert`):**
+  - Aktif **hanya** ketika terdapat Rencana Kunjungan tertunda (`rencana_menunggu > 0`): tombol **Panel Internal** di header desktop (serta tombol menu & drawer di ponsel) menampilkan pendaran hangat Maroon–Brass Gold, sapuan kilau lembut, titik indikator berdenyut, dan angka jumlah rencana kunjungan baru.
+  - Ketika tidak ada rencana kunjungan tertunda (`0`), tombol **Panel Internal** tampil normal dan tenang tanpa efek maupun badge.
+  - Seluruh animasi menghormati preferensi aksesibilitas `@media (prefers-reduced-motion: reduce)`.
 - **Aturan CSS Tailwind v4:**
   - Seluruh class utilitas kustom (`.sigap-input`, `.sigap-card`, `.sigap-btn-primary`, `.sigap-btn-secondary`) wajib berada di dalam `@layer components` pada `src/app/globals.css` agar utilitas padding seperti `pl-10` untuk input berikon tidak tertimpa dan tidak menutupi teks *placeholder*.
 

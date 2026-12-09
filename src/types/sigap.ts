@@ -83,6 +83,7 @@ export interface PublicStatusResponse {
     menunggu_konfirmasi: number;
     sedang_bertamu: number;
     rencana_hari_ini?: number;
+    rencana_menunggu?: number;
   };
   statistik_publik?: PublicDashboardStats;
   waktu_server: string;

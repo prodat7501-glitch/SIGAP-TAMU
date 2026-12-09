@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -16,6 +16,11 @@ import {
   Ticket,
   X,
 } from 'lucide-react';
+import { fetchPublicStatus } from '@/lib/gas-api';
+
+let cachedPendingPlansCount: number | null = null;
+let cachedPendingPlansAt = 0;
+const PENDING_CACHE_TTL_MS = 60_000;
 
 export interface SidebarStep {
   number: number;
@@ -32,6 +37,7 @@ interface SplitLayoutShellProps {
   currentStep?: number;
   sidebarNote?: string;
   hidePageBanner?: boolean;
+  pendingPlansCount?: number;
   children: ReactNode;
 }
 
@@ -65,11 +71,69 @@ export function SplitLayoutShell({
   currentStep = 1,
   sidebarNote,
   hidePageBanner = false,
+  pendingPlansCount,
   children,
 }: SplitLayoutShellProps) {
   const pathname = usePathname();
   const isHome = pathname === '/';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [autoPendingPlans, setAutoPendingPlans] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof pendingPlansCount === 'number') {
+      cachedPendingPlansCount = pendingPlansCount;
+      cachedPendingPlansAt = Date.now();
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadPendingPlans = async (force = false) => {
+      if (
+        !force &&
+        cachedPendingPlansCount !== null &&
+        Date.now() - cachedPendingPlansAt < PENDING_CACHE_TTL_MS
+      ) {
+        if (!cancelled) setAutoPendingPlans(cachedPendingPlansCount);
+        return;
+      }
+      try {
+        const res = await fetchPublicStatus();
+        const ringkasan = res.data?.ringkasan_hari_ini;
+        const count =
+          typeof ringkasan?.rencana_menunggu === 'number'
+            ? ringkasan.rencana_menunggu
+            : ringkasan?.rencana_hari_ini || 0;
+        cachedPendingPlansCount = count;
+        cachedPendingPlansAt = Date.now();
+        if (!cancelled) setAutoPendingPlans(count);
+      } catch {
+        // Biarkan senyap apabila jaringan sedang sibuk
+      }
+    };
+
+    void loadPendingPlans(false);
+
+    const onPlansChanged = () => {
+      cachedPendingPlansAt = 0;
+      void loadPendingPlans(true);
+    };
+    window.addEventListener('sigap:planned-visit-changed', onPlansChanged);
+
+    const timer = window.setInterval(() => {
+      void loadPendingPlans(true);
+    }, 120_000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('sigap:planned-visit-changed', onPlansChanged);
+      window.clearInterval(timer);
+    };
+  }, [pendingPlansCount]);
+
+  const effectivePendingPlans =
+    typeof pendingPlansCount === 'number' ? pendingPlansCount : autoPendingPlans;
+  const hasPendingPlans = effectivePendingPlans > 0;
 
   const isActivePath = (href: string) =>
     href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -143,18 +207,39 @@ export function SplitLayoutShell({
               {SECONDARY_NAV.map((item) => {
                 const Icon = item.icon;
                 const active = isActivePath(item.href);
+                const isPanelAlert = item.href === '/panel' && hasPendingPlans;
+
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-[#B45309] text-white border border-[#D97706]'
-                        : 'text-[#FDE68A] hover:bg-[#292524] border border-[#44403C]'
+                    title={
+                      isPanelAlert
+                        ? `Ada ${effectivePendingPlans} rencana kunjungan baru yang menunggu konfirmasi`
+                        : undefined
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all border ${
+                      isPanelAlert
+                        ? 'sigap-panel-alert'
+                        : active
+                          ? 'bg-[#B45309] text-white border-[#D97706]'
+                          : 'text-[#FDE68A] hover:bg-[#292524] border-[#44403C]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>{item.label}</span>
+                    {isPanelAlert ? (
+                      <span className="relative flex h-2.5 w-2.5 shrink-0">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FDE68A] opacity-85" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#FBBF24]" />
+                      </span>
+                    ) : (
+                      <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    )}
+                    <span className="relative z-10">{item.label}</span>
+                    {isPanelAlert && (
+                      <span className="relative z-10 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#FEF3C7] text-[#7F1D1D] text-[10px] font-extrabold leading-none shadow-xs">
+                        {effectivePendingPlans}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -164,13 +249,29 @@ export function SplitLayoutShell({
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[#292524] hover:bg-[#44403C] text-[#FAF9F6] border border-[#44403C] shrink-0 cursor-pointer"
-              aria-label={mobileMenuOpen ? 'Tutup menu' : 'Buka menu lainnya'}
+              className={`lg:hidden relative inline-flex items-center justify-center w-10 h-10 rounded-lg border shrink-0 cursor-pointer transition-all ${
+                hasPendingPlans
+                  ? 'bg-[#7F1D1D] text-white border-[#F59E0B] shadow-[0_0_12px_rgba(217,119,6,0.45)]'
+                  : 'bg-[#292524] hover:bg-[#44403C] text-[#FAF9F6] border-[#44403C]'
+              }`}
+              aria-label={
+                mobileMenuOpen
+                  ? 'Tutup menu'
+                  : hasPendingPlans
+                    ? `Buka menu lainnya — ${effectivePendingPlans} rencana kunjungan baru`
+                    : 'Buka menu lainnya'
+              }
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5" strokeWidth={1.75} />
               ) : (
                 <Menu className="w-5 h-5" strokeWidth={1.75} />
+              )}
+              {hasPendingPlans && !mobileMenuOpen && (
+                <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full bg-[#F59E0B] text-[#1C1917] text-[10px] font-extrabold border-2 border-[#1C1917]">
+                  <span className="animate-ping absolute inset-0 rounded-full bg-[#FBBF24] opacity-75" />
+                  <span className="relative">{effectivePendingPlans}</span>
+                </span>
               )}
             </button>
           </div>
@@ -182,19 +283,39 @@ export function SplitLayoutShell({
                 {SECONDARY_NAV.map((item) => {
                   const Icon = item.icon;
                   const active = isActivePath(item.href);
+                  const isPanelAlert = item.href === '/panel' && hasPendingPlans;
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold border ${
-                        active
-                          ? 'bg-[#7F1D1D] text-white border-[#B45309]'
-                          : 'bg-[#292524] text-[#FAF9F6] border-[#44403C]'
+                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold border ${
+                        isPanelAlert
+                          ? 'sigap-panel-alert'
+                          : active
+                            ? 'bg-[#7F1D1D] text-white border-[#B45309]'
+                            : 'bg-[#292524] text-[#FAF9F6] border-[#44403C]'
                       }`}
                     >
-                      <Icon className="w-4 h-4 text-[#FDE68A]" strokeWidth={1.75} />
-                      <span>{item.label}</span>
+                      <span className="inline-flex items-center gap-2 relative z-10">
+                        {isPanelAlert ? (
+                          <span className="relative flex h-2.5 w-2.5 shrink-0">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FDE68A] opacity-85" />
+                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#FBBF24]" />
+                          </span>
+                        ) : (
+                          <Icon
+                            className="w-4 h-4 text-[#FDE68A]"
+                            strokeWidth={1.75}
+                          />
+                        )}
+                        <span>{item.label}</span>
+                      </span>
+                      {isPanelAlert && (
+                        <span className="relative z-10 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#FEF3C7] text-[#7F1D1D] text-[10px] font-extrabold">
+                          {effectivePendingPlans}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
@@ -328,8 +449,16 @@ export function SplitLayoutShell({
             <Link href="/privasi" className="hover:text-[#7F1D1D] transition-colors">
               Kebijakan Privasi
             </Link>
-            <Link href="/panel" className="hover:text-[#7F1D1D] transition-colors">
-              Panel Internal
+            <Link
+              href="/panel"
+              className="inline-flex items-center gap-1.5 hover:text-[#7F1D1D] transition-colors"
+            >
+              <span>Panel Internal</span>
+              {hasPendingPlans && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#7F1D1D] text-white text-[10px] font-bold leading-none">
+                  {effectivePendingPlans} rencana
+                </span>
+              )}
             </Link>
           </div>
         </div>

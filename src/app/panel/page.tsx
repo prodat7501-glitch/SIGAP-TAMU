@@ -286,6 +286,7 @@ export default function InternalPanelPage() {
       title={session.user.nama_petugas}
       description="Dasbor internal untuk manajemen kehadiran pimpinan, disposisi tamu lobi, konfirmasi rencana kunjungan, serta analitik pelayanan."
       sidebarNote={`Login aktif sebagai ${session.user.user_id}. Data kunjungan memuat informasi lengkap kontak tamu untuk kebutuhan koordinasi internal.`}
+      pendingPlansCount={pendingPlansCount}
     >
       <div className="space-y-6">
         {/* Bar Kontrol Atas */}

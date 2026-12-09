@@ -265,6 +265,7 @@ function RencanaKunjunganContent() {
         generasi_usia: generasiUsia,
       });
       setCreatedPlan(res.data);
+      window.dispatchEvent(new CustomEvent('sigap:planned-visit-changed'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(

@@ -571,6 +571,7 @@ function handleGetPublicStatus_(payload) {
   var todayWaiting = 0;
   var todayInProgress = 0;
   var todayPlanned = 0;
+  var pendingPlanned = 0;
 
   // Statistik anonim dalam rentang tanggal (tanpa membocorkan data pribadi tamu)
   var rangeTotal = 0;
@@ -625,6 +626,10 @@ function handleGetPublicStatus_(payload) {
   }
 
   for (var p = 0; p < plans.length; p++) {
+    var planStatus = String(plans[p].status_rencana || 'TERJADWAL').trim().toUpperCase();
+    if (planStatus === 'TERJADWAL') {
+      pendingPlanned++;
+    }
     if (String(plans[p].tanggal_rencana || '').slice(0, 10) === todayKey) {
       todayPlanned++;
     }
@@ -717,7 +722,8 @@ function handleGetPublicStatus_(payload) {
       total_tamu: todayTotal,
       menunggu_konfirmasi: todayWaiting,
       sedang_bertamu: todayInProgress,
-      rencana_hari_ini: todayPlanned
+      rencana_hari_ini: todayPlanned,
+      rencana_menunggu: pendingPlanned
     },
     statistik_publik: {
       rentang_dari: startKey,

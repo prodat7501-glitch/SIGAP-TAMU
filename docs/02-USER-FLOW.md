@@ -1,8 +1,8 @@
 # 02 - USER FLOW (ALUR PENGGUNAAN APLIKASI)
 
 ## 1. Alur Dashboard Publik (`/`)
-1. Tamu membuka aplikasi SIGAP TAMU -> Melihat Kop Resmi **KOMISI PEMILIHAN UMUM KABUPATEN GORONTALO** beserta alamat kantor (`Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto`), jam lokal WITA, status jam layanan, dan 3 kartu aksi cepat (**Daftar Hadir Tamu**, **Rencana Kunjungan**, **Survei Kepuasan**).
-2. Tamu memantau kartu **Kehadiran Pimpinan & Pejabat Hari Ini** (menampilkan pejabat yang disetujui tampil di dashboard lengkap dengan foto, nama, jabatan, NIP, dan status ringkas seperti `Ada` / `Sedang Rapat` / `Dinas Luar` / `Tidak di Tempat`).
+1. Tamu membuka aplikasi SIGAP TAMU -> Melihat Kop Resmi **KOMISI PEMILIHAN UMUM KABUPATEN GORONTALO** beserta alamat kantor (`Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto`), jam lokal WITA, status jam layanan, pintasan cek kehadiran pimpinan, dan 3 kartu aksi cepat (**Daftar Hadir Tamu**, **Rencana Kunjungan**, **Survei Kepuasan**). Apabila terdapat permohonan rencana kunjungan baru yang menunggu konfirmasi (`TERJADWAL`), tombol **Panel Internal** pada header otomatis menampilkan efek kilau notifikasi & angka jumlah rencana tertunda; apabila kosong, tombol tampil normal tanpa efek.
+2. Tamu langsung diarahkan fokus ke papan berbingkai khusus **Kehadiran Pimpinan & Pejabat Hari Ini** (dilengkapi pita aksen Maroon–Brass Gold, badge *Status Langsung*, arahan *Langkah Pertama*, serta indikator denyut status kehadiran) untuk memeriksa ketersediaan pejabat sebelum mengisi Rencana Kunjungan maupun Daftar Hadir.
 3. Dari kartu pejabat, tamu dapat langsung menekan tombol **Bertamu** (membuka `/buku-tamu` dengan tujuan otomatis terisi pejabat tersebut) atau **Jadwalkan** (membuka `/rencana-kunjungan` dengan tujuan otomatis terisi).
 4. Di bagian bawah tersedia tab analitik publik (Tren Kunjungan, Maksud & Kategori, serta Jumlah Per Tujuan) dengan pembaruan latar belakang senyap (*silent background refresh*) setiap 2 menit.
 
