@@ -31,7 +31,7 @@ const STATUS_BUTTONS: Array<{
 }> = [
   {
     status: 'ADA_DI_KANTOR',
-    label: 'Ada di Kantor',
+    label: 'Ada',
     activeClass: 'bg-[#15803D] text-white border-[#15803D]',
   },
   {
@@ -166,7 +166,7 @@ export function LeaderStatusControl({
         <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
           <span className="w-2 h-2 rounded-full bg-[#15803D]" />
           <span>
-            {presentCount}/{list.length} Ada di Kantor
+            {presentCount}/{list.length} Ada
           </span>
         </span>
       </div>

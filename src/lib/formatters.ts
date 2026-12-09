@@ -21,8 +21,8 @@ export const LEADER_STATUS_META: Record<
   }
 > = {
   ADA_DI_KANTOR: {
-    label: 'Ada di Kantor',
-    shortLabel: 'Ada di Tempat',
+    label: 'Ada',
+    shortLabel: 'Ada',
     defaultDescription:
       'Pimpinan saat ini berada di kantor dan dapat menerima tamu.',
     dotColor: 'bg-[#15803D]',

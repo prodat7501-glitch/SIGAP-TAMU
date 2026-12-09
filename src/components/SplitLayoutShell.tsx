@@ -108,8 +108,8 @@ export function SplitLayoutShell({
             )}
           </div>
 
-          {/* Bagian Tengah: Diturunkan agak menjauh dari Kop */}
-          <div className="mt-10 sm:mt-14 lg:mt-16 space-y-6">
+          {/* Bagian Tengah: Rata tengah secara vertikal antara Kop dan Footer */}
+          <div className="my-auto py-8 sm:py-10 space-y-6">
           {/* Judul & Keterangan Halaman */}
           <div className="space-y-2">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#FDE68A]">

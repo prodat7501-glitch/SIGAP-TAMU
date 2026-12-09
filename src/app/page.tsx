@@ -15,10 +15,7 @@ import { SplitLayoutShell } from '@/components/SplitLayoutShell';
 import { OfficialAvatar } from '@/components/OfficialAvatar';
 import { PublicDashboardCharts } from '@/components/PublicDashboardCharts';
 import { fetchPublicStatus } from '@/lib/gas-api';
-import {
-  formatIndonesianDateTime,
-  LEADER_STATUS_META,
-} from '@/lib/formatters';
+import { LEADER_STATUS_META } from '@/lib/formatters';
 import type { PublicDashboardStats, PublicStatusResponse } from '@/types/sigap';
 
 function getDefaultDateRange(): { from: string; to: string } {
@@ -118,11 +115,6 @@ export default function DashboardHomePage() {
     ).length,
     total_pejabat: (data?.daftar_pejabat || []).length,
   };
-
-  const pimpinan = data?.pimpinan;
-  const pimpinanStatusMeta =
-    LEADER_STATUS_META[pimpinan?.status_kehadiran || 'ADA_DI_KANTOR'] ||
-    LEADER_STATUS_META.ADA_DI_KANTOR;
 
   return (
     <SplitLayoutShell
@@ -290,48 +282,7 @@ export default function DashboardHomePage() {
           </div>
 
           <div className="p-5 space-y-4">
-            {/* Sorotan Pimpinan Utama */}
-            {pimpinan && !loading && (
-              <div
-                className={`rounded-lg border ${pimpinanStatusMeta.bannerBorder} border-l-4 ${pimpinanStatusMeta.bannerAccent} ${pimpinanStatusMeta.bannerBg} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <OfficialAvatar
-                    name={pimpinan.nama_pejabat}
-                    photoUrl={pimpinan.url_foto_pejabat}
-                    driveFileId={pimpinan.drive_foto_pejabat_id}
-                    size="md"
-                  />
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-heading text-base font-bold text-[#1C1917]">
-                        {pimpinan.nama_pejabat}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pimpinanStatusMeta.badgeBg} ${pimpinanStatusMeta.badgeText} ${pimpinanStatusMeta.badgeBorder}`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${pimpinanStatusMeta.dotColor}`}
-                        />
-                        {pimpinanStatusMeta.label}
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm text-[#44403C]">
-                      {pimpinan.keterangan_publik ||
-                        pimpinanStatusMeta.defaultDescription}
-                    </p>
-                  </div>
-                </div>
-                {pimpinan.terakhir_diperbarui && (
-                  <span className="text-[11px] text-[#78716C] shrink-0">
-                    Diperbarui{' '}
-                    {formatIndonesianDateTime(pimpinan.terakhir_diperbarui)}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Grid Kartu Seluruh Pejabat */}
+            {/* Grid Kartu Seluruh Pejabat (Tanpa Duplikasi) */}
             {loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {[1, 2, 3, 4].map((i) => (
@@ -347,13 +298,18 @@ export default function DashboardHomePage() {
                   const meta =
                     LEADER_STATUS_META[off.status_kehadiran] ||
                     LEADER_STATUS_META.ADA_DI_KANTOR;
+                  const isPrimary = off.id_pejabat.toUpperCase() === 'PIM-01';
                   return (
                     <div
                       key={off.id_pejabat}
-                      className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 space-y-2"
+                      className={`rounded-lg border p-3.5 space-y-2 ${
+                        isPrimary
+                          ? 'border-[#B45309]/45 bg-[#FFFDF9]'
+                          : 'border-[#E7E5E4] bg-[#FAF9F6]'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <OfficialAvatar
                             name={off.nama_pejabat}
                             photoUrl={off.url_foto_pejabat}
@@ -361,7 +317,7 @@ export default function DashboardHomePage() {
                             size="sm"
                           />
                           <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-[#1C1917] truncate">
+                            <p className="text-xs sm:text-[13px] font-bold text-[#1C1917] truncate">
                               {off.nama_pejabat}
                             </p>
                             <p className="text-[11px] text-[#78716C] truncate">
@@ -376,7 +332,7 @@ export default function DashboardHomePage() {
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
