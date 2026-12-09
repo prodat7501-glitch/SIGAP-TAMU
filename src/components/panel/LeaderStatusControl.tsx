@@ -1,7 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Loader2, Save } from 'lucide-react';
+import { useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MessageSquareText,
+  Save,
+  X,
+} from 'lucide-react';
+import { OfficialAvatar } from '@/components/OfficialAvatar';
 import { updateLeaderStatus } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
@@ -16,31 +24,50 @@ interface LeaderStatusControlProps {
   onUpdated: (updated: OfficialRecord) => void;
 }
 
-const STATUS_OPTIONS: LeaderPresenceStatus[] = [
-  'ADA_DI_KANTOR',
-  'SEDANG_RAPAT',
-  'DINAS_LUAR',
-  'TIDAK_DI_TEMPAT',
+const STATUS_BUTTONS: Array<{
+  status: LeaderPresenceStatus;
+  label: string;
+  activeClass: string;
+}> = [
+  {
+    status: 'ADA_DI_KANTOR',
+    label: 'Ada di Kantor',
+    activeClass: 'bg-[#15803D] text-white border-[#15803D]',
+  },
+  {
+    status: 'SEDANG_RAPAT',
+    label: 'Rapat',
+    activeClass: 'bg-[#B45309] text-white border-[#B45309]',
+  },
+  {
+    status: 'DINAS_LUAR',
+    label: 'Dinas Luar',
+    activeClass: 'bg-[#B91C1C] text-white border-[#B91C1C]',
+  },
+  {
+    status: 'TIDAK_DI_TEMPAT',
+    label: 'Tidak di Tempat',
+    activeClass: 'bg-[#44403C] text-white border-[#44403C]',
+  },
 ];
 
-const QUICK_NOTES: Record<LeaderPresenceStatus, string[]> = {
-  ADA_DI_KANTOR: [
-    'Saat ini berada di kantor dan dapat menerima tamu.',
-    'Dapat ditemui di ruang kerja hingga pukul 15.00 WITA.',
-  ],
-  SEDANG_RAPAT: [
-    'Sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.',
-    'Sedang memimpin rapat internal. Tamu yang sudah terjadwal mohon menunggu di ruang lobi.',
-  ],
-  DINAS_LUAR: [
-    'Sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.',
-    'Sedang dinas luar daerah. Urusan mendesak diwakili oleh Sekretaris.',
-  ],
-  TIDAK_DI_TEMPAT: [
-    'Sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.',
-    'Sedang melaksanakan tugas luar kantor. Silakan titipkan pesan melalui buku tamu.',
-  ],
-};
+function getDefaultNoteForOfficial(
+  officialName: string,
+  status: LeaderPresenceStatus
+): string {
+  switch (status) {
+    case 'ADA_DI_KANTOR':
+      return `${officialName} saat ini berada di kantor dan dapat menerima tamu.`;
+    case 'SEDANG_RAPAT':
+      return `${officialName} sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.`;
+    case 'DINAS_LUAR':
+      return `${officialName} sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat atau pejabat yang mewakili.`;
+    case 'TIDAK_DI_TEMPAT':
+      return `${officialName} sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.`;
+    default:
+      return '';
+  }
+}
 
 export function LeaderStatusControl({
   token,
@@ -49,61 +76,77 @@ export function LeaderStatusControl({
   onUpdated,
 }: LeaderStatusControlProps) {
   const list = officials.length > 0 ? officials : pimpinan ? [pimpinan] : [];
-  const [selectedOfficialId, setSelectedOfficialId] = useState<string>(
-    pimpinan?.id_pejabat || list[0]?.id_pejabat || 'PIM-01'
-  );
 
-  const activeOfficial =
-    list.find((o) => o.id_pejabat === selectedOfficialId) || pimpinan;
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [selectedStatus, setSelectedStatus] = useState<LeaderPresenceStatus>(
-    activeOfficial?.status_kehadiran || 'ADA_DI_KANTOR'
-  );
-  const [note, setNote] = useState<string>(
-    activeOfficial?.keterangan_publik ||
-      LEADER_STATUS_META.ADA_DI_KANTOR.defaultDescription
-  );
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState<string>('');
 
-  useEffect(() => {
-    if (activeOfficial) {
-      setSelectedStatus(activeOfficial.status_kehadiran);
-      setNote(activeOfficial.keterangan_publik);
-    }
-  }, [activeOfficial]);
+  const presentCount = list.filter(
+    (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
+  ).length;
 
-  const handleSelectStatus = (nextStatus: LeaderPresenceStatus) => {
-    setSelectedStatus(nextStatus);
-    setNote(LEADER_STATUS_META[nextStatus].defaultDescription);
-    setFeedback(null);
-  };
+  const handleQuickStatusChange = async (
+    off: OfficialRecord,
+    nextStatus: LeaderPresenceStatus
+  ) => {
+    setSavingId(off.id_pejabat);
+    setErrorMsg(null);
+    setSavedNoticeId(null);
 
-  const handleSave = async () => {
-    setSaving(true);
-    setFeedback(null);
+    const nextNote = getDefaultNoteForOfficial(off.nama_pejabat, nextStatus);
+
     try {
       const res = await updateLeaderStatus({
         token,
-        id_pejabat: activeOfficial?.id_pejabat || 'PIM-01',
-        status_kehadiran: selectedStatus,
-        keterangan_publik: note.trim(),
+        id_pejabat: off.id_pejabat,
+        status_kehadiran: nextStatus,
+        keterangan_publik: nextNote,
       });
       onUpdated(res.data);
-      setFeedback({ type: 'success', text: res.message });
+      setSavedNoticeId(off.id_pejabat);
+      setTimeout(() => {
+        setSavedNoticeId((curr) => (curr === off.id_pejabat ? null : curr));
+      }, 2500);
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Gagal memperbarui status kehadiran pejabat.',
-      });
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : `Gagal memperbarui status kehadiran ${off.nama_pejabat}.`
+      );
     } finally {
-      setSaving(false);
+      setSavingId(null);
+    }
+  };
+
+  const handleSaveCustomNote = async (off: OfficialRecord) => {
+    setSavingId(off.id_pejabat);
+    setErrorMsg(null);
+    setSavedNoticeId(null);
+
+    try {
+      const res = await updateLeaderStatus({
+        token,
+        id_pejabat: off.id_pejabat,
+        status_kehadiran: off.status_kehadiran,
+        keterangan_publik: draftNote.trim(),
+      });
+      onUpdated(res.data);
+      setEditingNoteId(null);
+      setSavedNoticeId(off.id_pejabat);
+      setTimeout(() => {
+        setSavedNoticeId((curr) => (curr === off.id_pejabat ? null : curr));
+      }, 2500);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : `Gagal menyimpan keterangan untuk ${off.nama_pejabat}.`
+      );
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -112,157 +155,194 @@ export function LeaderStatusControl({
       <div className="px-5 py-4 bg-[#FAF9F6] border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-base font-bold text-[#1C1917]">
-            Pengaturan Status Kehadiran Pimpinan &amp; Pejabat
+            Status Kehadiran Masing-Masing Pejabat
           </h2>
           <p className="text-xs text-[#57534E] mt-0.5">
-            Pilih pejabat lalu ubah status kehadirannya untuk langsung tampil pada
-            Dashboard publik.
+            Klik langsung status kehadiran pada baris masing-masing pejabat. Perubahan
+            langsung tampil secara real-time di Dashboard publik.
           </p>
         </div>
 
-        {activeOfficial?.terakhir_diperbarui && (
-          <div className="inline-flex items-center gap-1.5 text-xs text-[#78716C]">
-            <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>
-              Diperbarui {formatIndonesianDateTime(activeOfficial.terakhir_diperbarui)}{' '}
-              oleh <strong className="text-[#292524]">{activeOfficial.diperbarui_oleh}</strong>
-            </span>
-          </div>
-        )}
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
+          <span className="w-2 h-2 rounded-full bg-[#15803D]" />
+          <span>
+            {presentCount}/{list.length} Ada di Kantor
+          </span>
+        </span>
       </div>
 
-      <div className="p-5 space-y-4">
-        {/* Pilihan Pejabat yang Ingin Diubah Statusnya */}
-        {list.length > 1 && (
-          <div className="space-y-1.5">
-            <label
-              htmlFor="select_pejabat_status"
-              className="block text-xs font-semibold text-[#292524]"
-            >
-              Pejabat yang Diperbarui Statusnya
-            </label>
-            <select
-              id="select_pejabat_status"
-              value={selectedOfficialId}
-              onChange={(e) => {
-                setSelectedOfficialId(e.target.value);
-                setFeedback(null);
-              }}
-              className="sigap-input bg-white text-sm font-medium"
-            >
-              {list.map((o) => (
-                <option key={o.id_pejabat} value={o.id_pejabat}>
-                  [{o.id_pejabat}] {o.nama_pejabat} — {o.jabatan}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+      {errorMsg && (
+        <div className="mx-5 mt-4 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+          {errorMsg}
+        </div>
+      )}
 
-        {/* Pilihan Status 1-Klik */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {STATUS_OPTIONS.map((status) => {
-            const meta = LEADER_STATUS_META[status];
-            const active = selectedStatus === status;
+      {list.length === 0 ? (
+        <div className="p-6 text-center text-xs text-[#78716C]">
+          Belum ada data pejabat terdaftar. Silakan tambahkan melalui tab Pejabat &amp;
+          Akun.
+        </div>
+      ) : (
+        <div className="divide-y divide-[#E7E5E4]">
+          {list.map((off) => {
+            const meta =
+              LEADER_STATUS_META[off.status_kehadiran] ||
+              LEADER_STATUS_META.ADA_DI_KANTOR;
+            const isSaving = savingId === off.id_pejabat;
+            const isSaved = savedNoticeId === off.id_pejabat;
+            const isEditingNote = editingNoteId === off.id_pejabat;
+
             return (
-              <button
-                key={status}
-                type="button"
-                onClick={() => handleSelectStatus(status)}
-                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
-                  active
-                    ? `${meta.badgeBg} ${meta.badgeBorder} ring-2 ring-[#7F1D1D]/20`
-                    : 'bg-white border-[#E7E5E4] hover:bg-[#FAF9F6]'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full ${meta.dotColor}`} />
-                  <span
-                    className={`text-xs font-bold ${
-                      active ? meta.badgeText : 'text-[#292524]'
-                    }`}
-                  >
-                    {meta.shortLabel}
-                  </span>
+              <div key={off.id_pejabat} className="p-4 sm:px-5 bg-white space-y-3">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+                  {/* Identitas Pejabat */}
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <OfficialAvatar
+                      name={off.nama_pejabat}
+                      photoUrl={off.url_foto_pejabat}
+                      driveFileId={off.drive_foto_pejabat_id}
+                      size="sm"
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#E7E5E4] text-[#7F1D1D]">
+                          {off.id_pejabat}
+                        </span>
+                        <p className="text-sm font-bold text-[#1C1917] truncate">
+                          {off.nama_pejabat}
+                        </p>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
+                          />
+                          {meta.shortLabel}
+                        </span>
+                        {isSaved && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#15803D]">
+                            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
+                            <span>Tersimpan</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-[#57534E]">{off.jabatan}</p>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#78716C] pt-0.5">
+                        <span className="line-clamp-1">
+                          {off.keterangan_publik || meta.defaultDescription}
+                        </span>
+                        {off.terakhir_diperbarui && (
+                          <span className="inline-flex items-center gap-1 shrink-0 text-[#A8A29E]">
+                            <Clock className="w-3 h-3" strokeWidth={1.75} />
+                            {formatIndonesianDateTime(off.terakhir_diperbarui)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 Tombol Status 1-Klik + Tombol Ubah Keterangan */}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {STATUS_BUTTONS.map((btn) => {
+                      const active = off.status_kehadiran === btn.status;
+                      return (
+                        <button
+                          key={btn.status}
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => void handleQuickStatusChange(off, btn.status)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                            active
+                              ? btn.activeClass
+                              : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
+                          }`}
+                        >
+                          {isSaving && active ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              {btn.label}
+                            </span>
+                          ) : (
+                            btn.label
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => {
+                        if (isEditingNote) {
+                          setEditingNoteId(null);
+                        } else {
+                          setEditingNoteId(off.id_pejabat);
+                          setDraftNote(off.keterangan_publik || '');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[#E7E5E4] bg-[#FAF9F6] hover:bg-[#F5F5F4] text-[#57534E] cursor-pointer"
+                      title="Ubah catatan publik khusus pejabat ini"
+                    >
+                      <MessageSquareText className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Catatan</span>
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#78716C] mt-1 line-clamp-2">
-                  {meta.label}
-                </p>
-              </button>
+
+                {/* Form Keterangan Publik Khusus Pejabat Ini */}
+                {isEditingNote && (
+                  <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#292524]">
+                        Keterangan Publik untuk {off.nama_pejabat}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setEditingNoteId(null)}
+                        className="text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                      >
+                        <X className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={draftNote}
+                      onChange={(e) => setDraftNote(e.target.value)}
+                      placeholder="Contoh: Sedang dinas luar di Jakarta hingga Jumat, urusan mendesak melalui Sekretaris."
+                      className="sigap-input text-xs"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingNoteId(null)}
+                        className="sigap-btn-secondary text-xs py-1 px-2.5"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void handleSaveCustomNote(off)}
+                        className="sigap-btn-primary text-xs py-1 px-3"
+                      >
+                        {isSaving ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Save className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        )}
+                        <span>Simpan Catatan</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
-
-        {/* Catatan Publik */}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="keterangan_publik_pimpinan"
-              className="text-xs font-semibold text-[#292524]"
-            >
-              Keterangan Singkat untuk Layar Publik Tamu
-            </label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {QUICK_NOTES[selectedStatus].map((preset, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setNote(preset)}
-                  className="text-[11px] px-2 py-0.5 rounded bg-[#F5F5F4] hover:bg-[#E7E5E4] text-[#44403C] border border-[#E7E5E4] transition-colors cursor-pointer"
-                >
-                  Template {idx + 1}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <textarea
-            id="keterangan_publik_pimpinan"
-            rows={2}
-            maxLength={300}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Contoh: Dapat ditemui hingga pukul 15.00 WITA atau diarahkan ke Sekretaris."
-            className="sigap-input text-sm"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="min-h-[20px]">
-            {feedback && (
-              <p
-                className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                  feedback.type === 'success' ? 'text-[#15803D]' : 'text-[#B91C1C]'
-                }`}
-              >
-                {feedback.type === 'success' && (
-                  <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                )}
-                <span>{feedback.text}</span>
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="sigap-btn-primary text-sm"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
-                <span>Menyimpan Status...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4" strokeWidth={1.75} />
-                <span>Perbarui Status Kehadiran</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+      )}
     </section>
   );
 }

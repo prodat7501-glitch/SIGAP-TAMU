@@ -350,38 +350,47 @@ export default function DashboardHomePage() {
                   return (
                     <div
                       key={off.id_pejabat}
-                      className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 flex items-center justify-between gap-3"
+                      className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 space-y-2"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <OfficialAvatar
-                          name={off.nama_pejabat}
-                          photoUrl={off.url_foto_pejabat}
-                          driveFileId={off.drive_foto_pejabat_id}
-                          size="sm"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-[#1C1917] truncate">
-                            {off.nama_pejabat}
-                          </p>
-                          <p className="text-[11px] text-[#78716C] truncate">
-                            {off.jabatan}
-                          </p>
-                          {off.nip_pejabat && (
-                            <p className="text-[10px] text-[#A8A29E] truncate">
-                              NIP. {off.nip_pejabat}
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <OfficialAvatar
+                            name={off.nama_pejabat}
+                            photoUrl={off.url_foto_pejabat}
+                            driveFileId={off.drive_foto_pejabat_id}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-bold text-[#1C1917] truncate">
+                              {off.nama_pejabat}
                             </p>
-                          )}
+                            <p className="text-[11px] text-[#78716C] truncate">
+                              {off.jabatan}
+                            </p>
+                            {off.nip_pejabat && (
+                              <p className="text-[10px] text-[#A8A29E] truncate">
+                                NIP. {off.nip_pejabat}
+                              </p>
+                            )}
+                          </div>
                         </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
+                          />
+                          {meta.shortLabel}
+                        </span>
                       </div>
 
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border shrink-0 ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`}
-                        />
-                        {meta.shortLabel}
-                      </span>
+                      {off.keterangan_publik &&
+                        off.status_kehadiran !== 'ADA_DI_KANTOR' && (
+                          <p className="text-[11px] text-[#57534E] bg-white border border-[#E7E5E4] rounded px-2.5 py-1.5 leading-snug line-clamp-2">
+                            {off.keterangan_publik}
+                          </p>
+                        )}
                     </div>
                   );
                 })}
