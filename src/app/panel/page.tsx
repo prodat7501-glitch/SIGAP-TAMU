@@ -282,6 +282,11 @@ export default function InternalPanelPage() {
   const pendingPlansCount = (dashboard?.daftar_rencana || []).filter(
     (p) => p.status_rencana === 'TERJADWAL'
   ).length;
+  const approvedPlans = (dashboard?.daftar_rencana || []).filter(
+    (p) => p.status_rencana === 'DISETUJUI'
+  );
+  const queueBadgeCount =
+    (dashboard?.statistik?.menunggu_hari_ini || 0) + approvedPlans.length;
 
   return (
     <SplitLayoutShell
@@ -353,44 +358,7 @@ export default function InternalPanelPage() {
           <span className="leading-relaxed font-medium">{accessScopeSummary}</span>
         </div>
 
-        {/* Kontrol Status Kehadiran Pimpinan & Pejabat */}
-        <div className="no-print">
-          <LeaderStatusControl
-            token={session.token}
-            pimpinan={dashboard?.pimpinan || null}
-            officials={
-              dashboard?.daftar_pejabat_kelola || dashboard?.daftar_pejabat || []
-            }
-            canToggleDashboard={isFullAccess}
-            onUpdated={(updated) => {
-              setDashboard((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      pimpinan:
-                        updated.id_pejabat === 'PIM-01'
-                          ? { ...prev.pimpinan, ...updated }
-                          : prev.pimpinan,
-                      daftar_pejabat: prev.daftar_pejabat.map((o) =>
-                        o.id_pejabat === updated.id_pejabat
-                          ? { ...o, ...updated }
-                          : o
-                      ),
-                      daftar_pejabat_kelola: (
-                        prev.daftar_pejabat_kelola || prev.daftar_pejabat
-                      ).map((o) =>
-                        o.id_pejabat === updated.id_pejabat
-                          ? { ...o, ...updated }
-                          : o
-                      ),
-                    }
-                  : prev
-              );
-            }}
-          />
-        </div>
-
-        {/* Tab Navigasi Panel */}
+        {/* Tab Navigasi Panel (Diletakkan di Atas agar Langsung Fokus ke Operasional Tamu) */}
         <div className="no-print flex flex-wrap items-center gap-2 border-b border-[#E7E5E4] pb-3">
           <button
             type="button"
@@ -403,9 +371,9 @@ export default function InternalPanelPage() {
           >
             <ClipboardList className="w-4 h-4" strokeWidth={1.75} />
             <span>Antrean &amp; Disposisi</span>
-            {dashboard && dashboard.statistik.menunggu_hari_ini > 0 && (
+            {dashboard && queueBadgeCount > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-[#B45309] text-white text-[10px] font-bold">
-                {dashboard.statistik.menunggu_hari_ini}
+                {queueBadgeCount}
               </span>
             )}
           </button>
@@ -489,6 +457,7 @@ export default function InternalPanelPage() {
               <GuestDispositionList
                 token={session.token}
                 guests={dashboard.daftar_tamu}
+                approvedPlans={approvedPlans}
                 officials={dashboard.daftar_pejabat}
                 canRouteAll={isFullAccess}
                 onRefresh={() => void loadDashboard(session.token)}
@@ -550,6 +519,43 @@ export default function InternalPanelPage() {
             )}
           </>
         ) : null}
+
+        {/* Kontrol Status Kehadiran Pimpinan & Pejabat (Diletakkan di Bagian Bawah) */}
+        <div className="no-print pt-2">
+          <LeaderStatusControl
+            token={session.token}
+            pimpinan={dashboard?.pimpinan || null}
+            officials={
+              dashboard?.daftar_pejabat_kelola || dashboard?.daftar_pejabat || []
+            }
+            canToggleDashboard={isFullAccess}
+            onUpdated={(updated) => {
+              setDashboard((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      pimpinan:
+                        updated.id_pejabat === 'PIM-01'
+                          ? { ...prev.pimpinan, ...updated }
+                          : prev.pimpinan,
+                      daftar_pejabat: prev.daftar_pejabat.map((o) =>
+                        o.id_pejabat === updated.id_pejabat
+                          ? { ...o, ...updated }
+                          : o
+                      ),
+                      daftar_pejabat_kelola: (
+                        prev.daftar_pejabat_kelola || prev.daftar_pejabat
+                      ).map((o) =>
+                        o.id_pejabat === updated.id_pejabat
+                          ? { ...o, ...updated }
+                          : o
+                      ),
+                    }
+                  : prev
+              );
+            }}
+          />
+        </div>
       </div>
 
       {showChangePinModal && (

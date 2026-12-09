@@ -1,8 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
+  BookOpenCheck,
   Building,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -15,7 +18,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { updateGuestDisposition } from '@/lib/gas-api';
+import {
+  updateGuestDisposition,
+  updatePlannedVisitStatus,
+} from '@/lib/gas-api';
 import {
   formatDurationBetween,
   formatIndonesianDateTime,
@@ -26,6 +32,7 @@ import {
 } from '@/lib/formatters';
 import type {
   FullGuestRecord,
+  FullPlannedVisitRecord,
   OfficialRecord,
   VisitStatus,
 } from '@/types/sigap';
@@ -33,9 +40,70 @@ import type {
 interface GuestDispositionListProps {
   token: string;
   guests: FullGuestRecord[];
+  approvedPlans?: FullPlannedVisitRecord[];
   officials: OfficialRecord[];
   canRouteAll?: boolean;
   onRefresh: () => void;
+}
+
+function formatApprovedPlanDate(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  if (ymd) {
+    return `${parseInt(ymd[3], 10)} ${months[parseInt(ymd[2], 10) - 1] || ymd[2]} ${ymd[1]}`;
+  }
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Makassar',
+      }).format(dt);
+    } catch {
+      return dt.toLocaleDateString('id-ID');
+    }
+  }
+  return s;
+}
+
+function formatApprovedPlanTime(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const hm = s.match(/^(\d{1,2}):(\d{2})/);
+  if (hm) return `${hm[1].padStart(2, '0')}:${hm[2]}`;
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Makassar',
+      })
+        .format(dt)
+        .replace('.', ':');
+    } catch {
+      return s;
+    }
+  }
+  return s;
 }
 
 const CUSTOM_REDIRECT_VALUE = 'LAINNYA';
@@ -45,6 +113,7 @@ type StatusFilter = 'ALL' | VisitStatus;
 export function GuestDispositionList({
   token,
   guests,
+  approvedPlans = [],
   officials,
   canRouteAll = false,
   onRefresh,
@@ -53,6 +122,7 @@ export function GuestDispositionList({
   const [onlyToday, setOnlyToday] = useState<boolean>(true);
   const [onlyLeader, setOnlyLeader] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [savingPlanCode, setSavingPlanCode] = useState<string | null>(null);
 
   const [activeActionTicket, setActiveActionTicket] = useState<string | null>(null);
   const [actionMode, setActionMode] = useState<VisitStatus>('DISETUJUI_MASUK');
@@ -119,6 +189,62 @@ export function GuestDispositionList({
       return true;
     });
   }, [guests, officials, onlyLeader, onlyToday, searchQuery, statusFilter, todayPrefix]);
+
+  const filteredApprovedPlans = useMemo(() => {
+    if (statusFilter !== 'ALL' && statusFilter !== 'DISETUJUI_MASUK') {
+      return [];
+    }
+    const q = searchQuery.trim().toLowerCase();
+    return approvedPlans.filter((p) => {
+      if (onlyLeader) {
+        const targetLower = String(p.tujuan_pejabat || '').toLowerCase();
+        const matchesExecutive =
+          targetLower.includes('pimpinan') ||
+          officials.some(
+            (o) =>
+              o.tampil_dashboard !== false &&
+              targetLower.includes(String(o.nama_pejabat || '').toLowerCase())
+          );
+        if (!matchesExecutive) return false;
+      }
+      if (q) {
+        const haystack = [
+          p.kode_rencana,
+          p.nama_tamu,
+          p.asal_instansi,
+          p.tujuan_pejabat,
+          p.maksud_tujuan,
+          p.no_whatsapp,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [approvedPlans, officials, onlyLeader, searchQuery, statusFilter]);
+
+  const handleMarkPlanReschedule = async (kodeRencana: string) => {
+    setSavingPlanCode(kodeRencana);
+    setErrorMsg(null);
+    try {
+      await updatePlannedVisitStatus({
+        token,
+        kode_rencana: kodeRencana,
+        status_rencana: 'JADWAL_ULANG',
+        catatan_petugas: 'Mohon koordinasi ulang jadwal melalui sekretariat.',
+      });
+      onRefresh();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui status rencana kunjungan.'
+      );
+    } finally {
+      setSavingPlanCode(null);
+    }
+  };
 
   const openDispositionForm = (guest: FullGuestRecord, mode: VisitStatus) => {
     setErrorMsg(null);
@@ -251,20 +377,176 @@ export function GuestDispositionList({
         </div>
       )}
 
-      {/* Daftar Kartu Tamu */}
+      {/* Bagian 1: Rencana Kunjungan yang Sudah Disetujui (Menunggu Kedatangan / Check-In) */}
+      {filteredApprovedPlans.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]">
+                <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
+              </span>
+              <h3 className="font-heading text-sm font-bold text-[#1C1917]">
+                Rencana Kunjungan Disetujui ({filteredApprovedPlans.length})
+              </h3>
+            </div>
+            <span className="text-[11px] text-[#57534E]">
+              Tamu terjadwal yang sudah disetujui dan menunggu daftar hadir di lobi
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {filteredApprovedPlans.map((plan) => {
+              const isSavingPlan = savingPlanCode === plan.kode_rencana;
+              return (
+                <article
+                  key={plan.kode_rencana}
+                  className="sigap-card p-4 sm:p-5 border-l-4 border-l-[#15803D] space-y-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold tracking-wide px-2 py-0.5 rounded bg-[#FDF2F2] text-[#7F1D1D] border border-[#F8D7DA]">
+                          {plan.kode_rencana}
+                        </span>
+                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded border bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]">
+                          Jadwal Disetujui
+                        </span>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded border bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]">
+                          Menunggu Daftar Hadir
+                        </span>
+                      </div>
+                      <h4 className="font-heading text-base font-bold text-[#1C1917]">
+                        {plan.nama_tamu}
+                      </h4>
+                    </div>
+
+                    <div className="text-right text-xs text-[#292524] space-y-0.5">
+                      <p className="inline-flex items-center gap-1 font-bold text-[#7F1D1D]">
+                        <Calendar className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>{formatApprovedPlanDate(plan.tanggal_rencana)}</span>
+                      </p>
+                      <p className="flex items-center justify-end gap-1 text-[#57534E]">
+                        <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>
+                          Pukul {formatApprovedPlanTime(plan.jam_rencana)} WITA
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#57534E]">
+                    <span className="inline-flex items-center gap-1">
+                      <Building className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <strong className="text-[#292524]">
+                        {plan.asal_instansi}
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>{plan.jumlah_rombongan || 1} orang</span>
+                    </span>
+                    <span>
+                      Tujuan:{' '}
+                      <strong className="text-[#7F1D1D]">
+                        {plan.tujuan_pejabat}
+                      </strong>
+                    </span>
+                    <span>
+                      Maksud: {formatVisitCategory(plan.kategori_keperluan)}
+                    </span>
+                  </div>
+
+                  <div className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-3 text-xs sm:text-sm text-[#292524]">
+                    {plan.maksud_tujuan}
+                  </div>
+
+                  <div className="pt-2.5 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      {plan.no_whatsapp && (
+                        <a
+                          href={formatWhatsAppLink(plan.no_whatsapp)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-[#15803D] hover:underline"
+                        >
+                          <MessageCircle
+                            className="w-3.5 h-3.5"
+                            strokeWidth={1.75}
+                          />
+                          <span>WhatsApp: {plan.no_whatsapp}</span>
+                        </a>
+                      )}
+                      {plan.catatan_petugas && (
+                        <span className="text-[#78716C]">
+                          Catatan: {plan.catatan_petugas}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/buku-tamu?rencana=${encodeURIComponent(
+                          plan.kode_rencana
+                        )}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7F1D1D] hover:bg-[#881337] text-white transition-colors"
+                      >
+                        <BookOpenCheck
+                          className="w-3.5 h-3.5"
+                          strokeWidth={1.75}
+                        />
+                        <span>Proses Daftar Hadir</span>
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={isSavingPlan}
+                        onClick={() =>
+                          void handleMarkPlanReschedule(plan.kode_rencana)
+                        }
+                        className="sigap-btn-secondary text-xs py-1.5 px-3"
+                      >
+                        {isSavingPlan ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <span>Jadwalkan Ulang</span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Bagian 2: Daftar Kartu Tamu Sudah Check-In di Lobi */}
       {filteredGuests.length === 0 ? (
-        <div className="sigap-card p-10 text-center space-y-2">
-          <p className="text-sm font-semibold text-[#292524]">
-            Belum ada data kunjungan yang sesuai dengan penyaringan.
-          </p>
-          <p className="text-xs text-[#78716C]">
-            {onlyToday
-              ? 'Anda dapat menonaktifkan filter "Hanya Hari Ini" untuk melihat riwayat kunjungan sebelumnya.'
-              : 'Daftar kunjungan tamu baru akan tampil secara otomatis di sini.'}
-          </p>
-        </div>
+        filteredApprovedPlans.length === 0 ? (
+          <div className="sigap-card p-10 text-center space-y-2">
+            <p className="text-sm font-semibold text-[#292524]">
+              Belum ada data kunjungan yang sesuai dengan penyaringan.
+            </p>
+            <p className="text-xs text-[#78716C]">
+              {onlyToday
+                ? 'Anda dapat menonaktifkan filter "Hanya Hari Ini" untuk melihat riwayat kunjungan sebelumnya.'
+                : 'Daftar kunjungan tamu baru akan tampil secara otomatis di sini.'}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-4 py-3 text-xs text-[#57534E] text-center">
+            Belum ada tamu yang tercatat Daftar Hadir (Check-In) di lobi pada
+            rentang penyaringan ini.
+          </div>
+        )
       ) : (
         <div className="space-y-3">
+          {filteredApprovedPlans.length > 0 && (
+            <div className="flex items-center justify-between px-1 pt-2">
+              <h3 className="font-heading text-sm font-bold text-[#1C1917]">
+                Tamu Hadir di Lobi ({filteredGuests.length})
+              </h3>
+            </div>
+          )}
           {filteredGuests.map((guest) => {
             const statusMeta =
               VISIT_STATUS_META[guest.status_kunjungan] ||
