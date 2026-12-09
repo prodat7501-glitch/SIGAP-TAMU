@@ -94,6 +94,9 @@ export function SplitLayoutShell({
                 <span className="uppercase text-xs sm:text-[14px] font-extrabold tracking-[0.04em] text-[#FDE68A] block mt-0.5">
                   KABUPATEN GORONTALO
                 </span>
+                <span className="text-[10px] sm:text-[10.5px] font-normal text-[#FAF9F6]/80 leading-tight block mt-1">
+                  Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto
+                </span>
               </div>
             </Link>
 
