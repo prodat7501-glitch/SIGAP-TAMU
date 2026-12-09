@@ -53,7 +53,8 @@ var HEADERS = {
     'nip_pejabat',
     'fungsi_tupoksi',
     'url_foto_pejabat',
-    'drive_foto_pejabat_id'
+    'drive_foto_pejabat_id',
+    'tampil_dashboard'
   ],
   DATA_TAMU: [
     'kode_tiket',
@@ -197,7 +198,8 @@ function initDatabase() {
         '',
         'Memimpin kebijakan kelembagaan, koordinasi strategis, dan audiensi pimpinan.',
         '',
-        ''
+        '',
+        true
       ],
       [
         'SEK-01',
@@ -210,7 +212,8 @@ function initDatabase() {
         '',
         'Mengelola administrasi kesekretariatan, protokol, disposisi surat, dan koordinasi antar bagian.',
         '',
-        ''
+        '',
+        true
       ],
       [
         'BID-01',
@@ -223,7 +226,8 @@ function initDatabase() {
         '',
         'Menangani urusan rumah tangga kantor, tata usaha, logistik, keuangan, dan kepegawaian.',
         '',
-        ''
+        '',
+        true
       ],
       [
         'BID-02',
@@ -236,7 +240,8 @@ function initDatabase() {
         '',
         'Melayani konsultasi teknis, permintaan data, PPID, dan informasi publik kepada masyarakat.',
         '',
-        ''
+        '',
+        true
       ]
     ]);
   }
@@ -494,18 +499,31 @@ function doPost(e) {
  * HANDLERS PUBLIK (DASHBOARD STATISTIK, BUKU TAMU, RENCANA KUNJUNGAN, SURVEI)
  * ============================================================================
  */
+function isOfficialVisibleOnDashboard_(val) {
+  if (val === false) return false;
+  if (String(val).trim().toUpperCase() === 'FALSE') return false;
+  return true;
+}
+
 function handleGetPublicStatus_(payload) {
   payload = payload || {};
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
   var pimpinanUtama = null;
   var pejabatHadir = 0;
+  var totalPejabatDashboard = 0;
 
   for (var i = 0; i < officials.length; i++) {
+    var tampil = isOfficialVisibleOnDashboard_(officials[i].tampil_dashboard);
+    officials[i].tampil_dashboard = tampil;
+
     if (String(officials[i].id_pejabat).toUpperCase() === 'PIM-01') {
       pimpinanUtama = officials[i];
     }
-    if (String(officials[i].status_kehadiran).toUpperCase() === 'ADA_DI_KANTOR') {
-      pejabatHadir++;
+    if (tampil) {
+      totalPejabatDashboard++;
+      if (String(officials[i].status_kehadiran).toUpperCase() === 'ADA_DI_KANTOR') {
+        pejabatHadir++;
+      }
     }
   }
   if (!pimpinanUtama && officials.length > 0) {
@@ -690,7 +708,7 @@ function handleGetPublicStatus_(payload) {
       jam_tersibuk: busiestHour,
       hari_tersibuk: busiestDay,
       pejabat_hadir: pejabatHadir,
-      total_pejabat: officials.length,
+      total_pejabat: totalPejabatDashboard,
       rata_rata_survei: surveyCount > 0 ? Number((surveySum / surveyCount).toFixed(2)) : 0,
       jumlah_responden_survei: surveyCount,
       tren_mingguan: trenMingguan,
@@ -1283,9 +1301,9 @@ function handleGetDashboardData_(payload, currentUser) {
 
   var pimpinanUtama = null;
   for (var p = 0; p < officials.length; p++) {
+    officials[p].tampil_dashboard = isOfficialVisibleOnDashboard_(officials[p].tampil_dashboard);
     if (String(officials[p].id_pejabat).toUpperCase() === 'PIM-01') {
       pimpinanUtama = officials[p];
-      break;
     }
   }
   if (!pimpinanUtama && officials.length > 0) {
@@ -1345,6 +1363,13 @@ function handleUpdateLeaderStatus_(payload, currentUser) {
         nowIso,
         updatedBy
       ]]);
+
+      var currentTampil = isOfficialVisibleOnDashboard_(data[r][11]);
+      if (payload.tampil_dashboard !== undefined) {
+        currentTampil = isOfficialVisibleOnDashboard_(payload.tampil_dashboard);
+        sheet.getRange(rowNum, 12).setValue(currentTampil);
+      }
+
       SpreadsheetApp.flush();
 
       return {
@@ -1354,7 +1379,8 @@ function handleUpdateLeaderStatus_(payload, currentUser) {
         status_kehadiran: statusKehadiran,
         keterangan_publik: keteranganPublik,
         terakhir_diperbarui: nowIso,
-        diperbarui_oleh: updatedBy
+        diperbarui_oleh: updatedBy,
+        tampil_dashboard: currentTampil
       };
     }
   }
@@ -1468,6 +1494,8 @@ function handleManageOfficial_(payload, currentUser) {
   var urlFotoManual = cleanText_(payload.url_foto_pejabat, 400);
   var fotoBase64 = String(payload.foto_base64 || '').trim();
   var hapusFoto = payload.hapus_foto === true;
+  var hasTampilParam = payload.tampil_dashboard !== undefined;
+  var tampilDashboardInput = isOfficialVisibleOnDashboard_(payload.tampil_dashboard);
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(CONFIG.SHEETS.STATUS_PIMPINAN);
@@ -1512,6 +1540,8 @@ function handleManageOfficial_(payload, currentUser) {
         var prevKet = String(data[r][4] || keteranganPublik);
         var prevUrlFoto = String(data[r][9] || '');
         var prevDriveId = String(data[r][10] || '');
+        var prevTampil = isOfficialVisibleOnDashboard_(data[r][11]);
+        var finalTampil = hasTampilParam ? tampilDashboardInput : prevTampil;
 
         var finalStatus = payload.status_kehadiran ? statusKehadiran : prevStatus;
         var finalKet = payload.keterangan_publik !== undefined && payload.keterangan_publik !== '' ? keteranganPublik : prevKet;
@@ -1528,7 +1558,7 @@ function handleManageOfficial_(payload, currentUser) {
               ? ''
               : prevDriveId;
 
-        sheet.getRange(r + 1, 1, 1, 11).setValues([[
+        sheet.getRange(r + 1, 1, 1, 12).setValues([[
           idPejabat,
           namaPejabat,
           jabatan,
@@ -1539,7 +1569,8 @@ function handleManageOfficial_(payload, currentUser) {
           nipPejabat,
           fungsiTupoksi,
           finalUrlFoto,
-          finalDriveId
+          finalDriveId,
+          finalTampil
         ]]);
         SpreadsheetApp.flush();
         return {
@@ -1553,7 +1584,8 @@ function handleManageOfficial_(payload, currentUser) {
           nip_pejabat: nipPejabat,
           fungsi_tupoksi: fungsiTupoksi,
           url_foto_pejabat: finalUrlFoto,
-          drive_foto_pejabat_id: finalDriveId
+          drive_foto_pejabat_id: finalDriveId,
+          tampil_dashboard: finalTampil
         };
       }
     }
@@ -1561,6 +1593,7 @@ function handleManageOfficial_(payload, currentUser) {
 
   var finalNewUrl = uploadedPhoto ? uploadedPhoto.url : urlFotoManual;
   var finalNewDriveId = uploadedPhoto ? uploadedPhoto.fileId : '';
+  var finalNewTampil = hasTampilParam ? tampilDashboardInput : true;
 
   sheet.appendRow([
     targetId,
@@ -1573,7 +1606,8 @@ function handleManageOfficial_(payload, currentUser) {
     nipPejabat,
     fungsiTupoksi,
     finalNewUrl,
-    finalNewDriveId
+    finalNewDriveId,
+    finalNewTampil
   ]);
   SpreadsheetApp.flush();
 
@@ -1588,7 +1622,8 @@ function handleManageOfficial_(payload, currentUser) {
     nip_pejabat: nipPejabat,
     fungsi_tupoksi: fungsiTupoksi,
     url_foto_pejabat: finalNewUrl,
-    drive_foto_pejabat_id: finalNewDriveId
+    drive_foto_pejabat_id: finalNewDriveId,
+    tampil_dashboard: finalNewTampil
   };
 }
 

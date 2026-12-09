@@ -44,6 +44,7 @@ export interface OfficialRecord {
   fungsi_tupoksi?: string;
   url_foto_pejabat?: string;
   drive_foto_pejabat_id?: string;
+  tampil_dashboard?: boolean;
 }
 
 export interface PublicDashboardStats {

@@ -157,6 +157,7 @@ export async function updateLeaderStatus(params: {
   id_pejabat?: string;
   status_kehadiran: LeaderPresenceStatus;
   keterangan_publik: string;
+  tampil_dashboard?: boolean;
 }): Promise<GasEnvelope<OfficialRecord>> {
   return postGasAction<OfficialRecord>('updateLeaderStatus', params);
 }
@@ -193,6 +194,7 @@ export async function manageOfficial(params: {
   url_foto_pejabat?: string;
   foto_base64?: string;
   hapus_foto?: boolean;
+  tampil_dashboard?: boolean;
 }): Promise<GasEnvelope<OfficialRecord | { deleted: string }>> {
   return postGasAction('manageOfficial', params);
 }

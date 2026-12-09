@@ -4,6 +4,8 @@ import { useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   Loader2,
   MessageSquareText,
   Save,
@@ -84,9 +86,40 @@ export function LeaderStatusControl({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<string>('');
 
-  const presentCount = list.filter(
+  const visibleOnDashboardList = list.filter((o) => o.tampil_dashboard !== false);
+  const presentCount = visibleOnDashboardList.filter(
     (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
   ).length;
+
+  const handleToggleDashboard = async (off: OfficialRecord) => {
+    const nextVisible = off.tampil_dashboard === false;
+    setSavingId(off.id_pejabat);
+    setErrorMsg(null);
+    setSavedNoticeId(null);
+
+    try {
+      const res = await updateLeaderStatus({
+        token,
+        id_pejabat: off.id_pejabat,
+        status_kehadiran: off.status_kehadiran,
+        keterangan_publik: off.keterangan_publik,
+        tampil_dashboard: nextVisible,
+      });
+      onUpdated({ ...res.data, tampil_dashboard: nextVisible });
+      setSavedNoticeId(off.id_pejabat);
+      setTimeout(() => {
+        setSavedNoticeId((curr) => (curr === off.id_pejabat ? null : curr));
+      }, 2500);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : `Gagal mengubah visibilitas Dashboard untuk ${off.nama_pejabat}.`
+      );
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   const handleQuickStatusChange = async (
     off: OfficialRecord,
@@ -163,12 +196,20 @@ export function LeaderStatusControl({
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
-          <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-          <span>
-            {presentCount}/{list.length} Ada
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-white text-[#44403C] border border-[#D6D3D1]">
+            <Eye className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
+            <span>
+              Tampil di Dashboard: {visibleOnDashboardList.length}/{list.length}
+            </span>
           </span>
-        </span>
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
+            <span className="w-2 h-2 rounded-full bg-[#15803D]" />
+            <span>
+              {presentCount}/{visibleOnDashboardList.length} Ada
+            </span>
+          </span>
+        </div>
       </div>
 
       {errorMsg && (
@@ -270,6 +311,30 @@ export function LeaderStatusControl({
                         </button>
                       );
                     })}
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void handleToggleDashboard(off)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                        off.tampil_dashboard !== false
+                          ? 'bg-[#FDF2F2] text-[#7F1D1D] border-[#F8D7DA] hover:bg-[#FCE7E7]'
+                          : 'bg-[#F5F5F4] text-[#78716C] border-[#E7E5E4] hover:bg-[#E7E5E4]'
+                      }`}
+                      title="Atur apakah pejabat ini ditampilkan pada papan Kehadiran di Dashboard publik"
+                    >
+                      {off.tampil_dashboard !== false ? (
+                        <>
+                          <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Di Dashboard</span>
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Tersembunyi</span>
+                        </>
+                      )}
+                    </button>
 
                     <button
                       type="button"

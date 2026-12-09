@@ -74,6 +74,7 @@ export function AdminSettingsTab({
   const [existingDriveId, setExistingDriveId] = useState('');
   const [fotoBase64, setFotoBase64] = useState('');
   const [hapusFoto, setHapusFoto] = useState(false);
+  const [tampilDashboard, setTampilDashboard] = useState(true);
 
   const [savingOfficial, setSavingOfficial] = useState(false);
   const [officialMsg, setOfficialMsg] = useState<string | null>(null);
@@ -115,6 +116,7 @@ export function AdminSettingsTab({
     setExistingDriveId('');
     setFotoBase64('');
     setHapusFoto(false);
+    setTampilDashboard(true);
   };
 
   const handleSelectEdit = (off: OfficialRecord) => {
@@ -129,6 +131,7 @@ export function AdminSettingsTab({
     setExistingDriveId(off.drive_foto_pejabat_id || '');
     setFotoBase64('');
     setHapusFoto(false);
+    setTampilDashboard(off.tampil_dashboard !== false);
   };
 
   const handlePortraitPick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -169,6 +172,7 @@ export function AdminSettingsTab({
         url_foto_pejabat: fotoBase64 ? '' : urlFotoPejabat.trim(),
         foto_base64: fotoBase64 || undefined,
         hapus_foto: hapusFoto,
+        tampil_dashboard: tampilDashboard,
       });
       resetOfficialForm();
       setOfficialMsg(
@@ -272,6 +276,17 @@ export function AdminSettingsTab({
                         NIP. {off.nip_pejabat}
                       </span>
                     )}
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        off.tampil_dashboard !== false
+                          ? 'bg-[#FDF2F2] text-[#7F1D1D] border-[#F8D7DA]'
+                          : 'bg-[#F5F5F4] text-[#78716C] border-[#E7E5E4]'
+                      }`}
+                    >
+                      {off.tampil_dashboard !== false
+                        ? 'Tampil di Dashboard'
+                        : 'Hanya Tujuan Kunjungan'}
+                    </span>
                   </div>
                   <p className="text-xs font-semibold text-[#7F1D1D]">
                     {off.jabatan}
@@ -442,6 +457,23 @@ export function AdminSettingsTab({
                   className="sigap-input text-xs resize-y"
                 />
               </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-lg bg-white border border-[#E7E5E4] text-xs text-[#292524] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tampilDashboard}
+                  onChange={(e) => setTampilDashboard(e.target.checked)}
+                  className="mt-0.5 accent-[#7F1D1D]"
+                />
+                <span>
+                  <strong>Tampilkan pada papan Kehadiran Pimpinan di Dashboard</strong>
+                  <span className="block text-[11px] text-[#78716C] mt-0.5">
+                    Jika tidak dicentang, pejabat/bagian ini tetap muncul pada pilihan
+                    Tujuan Kunjungan di formulir tamu namun tidak ditampilkan di papan
+                    kehadiran Dashboard.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 

@@ -105,15 +105,20 @@ export default function DashboardHomePage() {
     void loadDashboard(dateFrom, dateTo);
   };
 
+  const dashboardOfficials = (data?.daftar_pejabat || []).filter(
+    (o) => o.tampil_dashboard !== false
+  );
+  const dashboardPresentCount = dashboardOfficials.filter(
+    (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
+  ).length;
+
   const stats: PublicDashboardStats = data?.statistik_publik || {
     ...FALLBACK_STATS,
     rentang_dari: dateFrom,
     rentang_sampai: dateTo,
     total_kunjungan: data?.ringkasan_hari_ini?.total_tamu || 0,
-    pejabat_hadir: (data?.daftar_pejabat || []).filter(
-      (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
-    ).length,
-    total_pejabat: (data?.daftar_pejabat || []).length,
+    pejabat_hadir: dashboardPresentCount,
+    total_pejabat: dashboardOfficials.length,
   };
 
   return (
@@ -258,7 +263,7 @@ export default function DashboardHomePage() {
               <p className="font-heading text-xl sm:text-2xl font-bold text-[#1C1917]">
                 {loading
                   ? '...'
-                  : `${stats.pejabat_hadir}/${stats.total_pejabat || 0}`}
+                  : `${dashboardPresentCount}/${dashboardOfficials.length}`}
               </p>
               <p className="text-xs text-[#78716C] truncate">
                 Pejabat di Kantor Hari Ini
@@ -292,9 +297,14 @@ export default function DashboardHomePage() {
                   />
                 ))}
               </div>
+            ) : dashboardOfficials.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[#78716C]">
+                Belum ada pejabat yang dipilih untuk ditampilkan pada papan kehadiran
+                Dashboard.
+              </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                {(data?.daftar_pejabat || []).map((off) => {
+                {dashboardOfficials.map((off) => {
                   const meta =
                     LEADER_STATUS_META[off.status_kehadiran] ||
                     LEADER_STATUS_META.ADA_DI_KANTOR;
