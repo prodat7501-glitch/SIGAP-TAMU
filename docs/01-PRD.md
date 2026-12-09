@@ -28,7 +28,7 @@ SIGAP TAMU adalah sistem resepsionis digital, penjadwalan kunjungan, dan survei 
    - Memberikan disposisi tamu Pimpinan, mengelola rencana kunjungan Pimpinan, membantu pendaftaran tamu (*Bantu Input Tamu*), dan mengganti PIN akses pribadinya secara mandiri.
 4. **Front Office / Resepsionis (`RESEPSIONIS`):**
    - Melihat **seluruh** tamu dan rencana kunjungan dari semua tujuan (termasuk yang memilih tujuan **`Lainnya`**).
-   - Mengarahkan / mengalihkan tujuan kunjungan tamu maupun rencana kunjungan ke pejabat yang tepat agar langsung masuk ke daftar pejabat tujuan.
+   - Mengarahkan / mengalihkan tujuan kunjungan tamu maupun rencana kunjungan ke pejabat yang tepat (tanpa kewenangan menekan **Setujui Jadwal** — persetujuan jadwal hanya dilakukan oleh Pejabat Tujuan, Sekretaris Pimpinan, atau Super Admin).
    - Membantu pendaftaran tamu di meja depan (*Bantu Input Tamu*), memantau check-in/check-out, mengelola status kehadiran semua pejabat dan pengaturan tampil di dashboard, serta mengganti PIN akses pribadinya secara mandiri.
 5. **Super Admin (`SUPER_ADMIN`):**
    - Memiliki seluruh hak akses Front Office.

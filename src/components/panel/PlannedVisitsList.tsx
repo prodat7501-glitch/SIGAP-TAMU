@@ -28,6 +28,7 @@ interface PlannedVisitsListProps {
   plans: FullPlannedVisitRecord[];
   officials?: OfficialRecord[];
   canRouteAll?: boolean;
+  canApprovePlan?: boolean;
   onRefresh: () => void;
 }
 
@@ -137,6 +138,7 @@ export function PlannedVisitsList({
   plans,
   officials = [],
   canRouteAll = false,
+  canApprovePlan = true,
   onRefresh,
 }: PlannedVisitsListProps) {
   const [savingCode, setSavingCode] = useState<string | null>(null);
@@ -295,34 +297,43 @@ export function PlannedVisitsList({
 
               {p.status_rencana !== 'HADIR' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() =>
-                      void handleUpdate(
-                        p.kode_rencana,
-                        'DISETUJUI',
-                        'Jadwal kunjungan disetujui. Silakan hadir sesuai waktu yang dijadwalkan.'
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#15803D] hover:bg-[#166534] text-white cursor-pointer disabled:opacity-50"
-                  >
-                    {isSaving ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    )}
-                    <span>Setujui Jadwal</span>
-                  </button>
+                  {canApprovePlan && p.status_rencana !== 'DISETUJUI' && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() =>
+                        void handleUpdate(
+                          p.kode_rencana,
+                          'DISETUJUI',
+                          'Jadwal kunjungan disetujui. Silakan hadir sesuai waktu yang dijadwalkan.'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#15803D] hover:bg-[#166534] text-white cursor-pointer disabled:opacity-50"
+                    >
+                      {isSaving ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      )}
+                      <span>Setujui Jadwal</span>
+                    </button>
+                  )}
 
                   {canRouteAll && officials.length > 0 && (
                     <button
                       type="button"
                       disabled={isSaving}
                       onClick={() => openRouteForm(p)}
-                      className="sigap-btn-secondary text-xs py-1.5 px-3"
+                      className={
+                        !canApprovePlan
+                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7F1D1D] hover:bg-[#881337] text-white cursor-pointer disabled:opacity-50'
+                          : 'sigap-btn-secondary text-xs py-1.5 px-3'
+                      }
                     >
-                      <Forward className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
+                      <Forward
+                        className={`w-3.5 h-3.5 ${!canApprovePlan ? 'text-[#FDE68A]' : 'text-[#7F1D1D]'}`}
+                        strokeWidth={1.75}
+                      />
                       <span>Arahkan Tujuan</span>
                     </button>
                   )}

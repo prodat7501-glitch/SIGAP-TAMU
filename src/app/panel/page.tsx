@@ -261,6 +261,7 @@ export default function InternalPanelPage() {
     .toUpperCase()
     .replace(/[\s-]+/g, '_') as InternalUser['role'];
   const isFullAccess = role === 'SUPER_ADMIN' || role === 'RESEPSIONIS';
+  const canApprovePlan = role !== 'RESEPSIONIS';
   const canAssistInput =
     role === 'SUPER_ADMIN' || role === 'RESEPSIONIS' || role === 'SEKRETARIS';
   const canManageSettings = role === 'SUPER_ADMIN';
@@ -272,9 +273,9 @@ export default function InternalPanelPage() {
 
   const accessScopeSummary =
     role === 'SUPER_ADMIN'
-      ? 'Akses Penuh Super Admin: melihat seluruh tamu, mengarahkan tujuan kunjungan, serta mengelola profil pejabat & PIN akun.'
+      ? 'Akses Penuh Super Admin: melihat seluruh tamu, mengarahkan & menyetujui jadwal kunjungan, serta mengelola profil pejabat & PIN akun.'
       : role === 'RESEPSIONIS'
-        ? 'Akses Front Office: melihat seluruh tamu (termasuk tujuan Lainnya), membantu pendaftaran, dan mengarahkan tamu ke pejabat tujuan masing-masing.'
+        ? 'Akses Front Office: melihat seluruh tamu (termasuk tujuan Lainnya), membantu pendaftaran, dan mengarahkan tujuan kunjungan ke pejabat terkait. Persetujuan jadwal dilakukan oleh Pejabat Tujuan, Sekretaris Pimpinan, atau Super Admin.'
         : role === 'SEKRETARIS'
           ? 'Akses Sekretaris Pimpinan: hanya menampilkan seluruh tamu dan rencana kunjungan yang ditujukan kepada jajaran Pimpinan.'
           : `Akses Khusus Pejabat (${linkedOfficialLabel}): hanya menampilkan tamu & rencana kunjungan yang ditujukan kepada Anda sendiri.`;
@@ -470,6 +471,7 @@ export default function InternalPanelPage() {
                 plans={dashboard.daftar_rencana || []}
                 officials={dashboard.daftar_pejabat}
                 canRouteAll={isFullAccess}
+                canApprovePlan={canApprovePlan}
                 onRefresh={() => void loadDashboard(session.token)}
               />
             )}

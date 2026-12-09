@@ -1755,9 +1755,21 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
     sheet.getRange(rowNum, 15).setValue(statusKunjungan);
     found.record.status_kunjungan = statusKunjungan;
 
-    if (catatanPimpinan) {
-      sheet.getRange(rowNum, 16).setValue(catatanPimpinan);
-      found.record.catatan_pimpinan = catatanPimpinan;
+    var auditStamp = formatAuditStamp_(currentUser);
+    var finalNote = catatanPimpinan;
+    if (finalNote) {
+      if (finalNote.indexOf('• ') === -1 || finalNote.indexOf('WITA') === -1) {
+        finalNote = finalNote + ' [' + auditStamp + ']';
+      }
+    } else if (statusKunjungan === 'DISETUJUI_MASUK') {
+      finalNote = 'Disetujui masuk oleh ' + auditStamp + '.';
+    } else if (statusKunjungan === 'DIALIHKAN' && tujuanBaru) {
+      finalNote = 'Diarahkan ke ' + tujuanBaru + ' oleh ' + auditStamp + '.';
+    }
+
+    if (finalNote) {
+      sheet.getRange(rowNum, 16).setValue(finalNote);
+      found.record.catatan_pimpinan = finalNote;
     } else if (payload.catatan_pimpinan !== undefined) {
       sheet.getRange(rowNum, 16).setValue('');
       found.record.catatan_pimpinan = '';
@@ -1802,18 +1814,41 @@ function handleUpdatePlannedVisitStatus_(payload, currentUser) {
       if (!canUserAccessTarget_(currentUser, data[r][11], allOfficials)) {
         throw new Error('Anda tidak memiliki kewenangan memproses rencana kunjungan milik pejabat lain.');
       }
+
+      var prevStatus = String(data[r][15] || 'TERJADWAL').trim().toUpperCase();
+      var actorRole = normalizeRole_(currentUser.role);
+
+      if (actorRole === 'RESEPSIONIS' && statusRencana === 'DISETUJUI' && prevStatus !== 'DISETUJUI') {
+        throw new Error(
+          'Front Office hanya berwenang mengarahkan tujuan kunjungan. Persetujuan jadwal dilakukan oleh Pejabat Tujuan, Sekretaris Pimpinan, atau Super Admin.'
+        );
+      }
+
       if (tujuanBaru) {
         sheet.getRange(r + 1, 12).setValue(tujuanBaru);
       }
+
+      var auditStamp = formatAuditStamp_(currentUser);
+      var actionPrefix =
+        statusRencana === 'DISETUJUI' && prevStatus !== 'DISETUJUI'
+          ? 'Disetujui oleh ' + auditStamp
+          : tujuanBaru
+            ? 'Diarahkan ke ' + tujuanBaru + ' oleh ' + auditStamp
+            : statusRencana === 'JADWAL_ULANG'
+              ? 'Dijadwalkan ulang oleh ' + auditStamp
+              : 'Diperbarui oleh ' + auditStamp;
+
+      var stampedNote = catatanPetugas
+        ? actionPrefix + ' — ' + catatanPetugas
+        : actionPrefix + '.';
+
       sheet.getRange(r + 1, 16).setValue(statusRencana);
-      sheet.getRange(r + 1, 17).setValue(
-        catatanPetugas || ('Diperbarui oleh ' + currentUser.nama_petugas)
-      );
+      sheet.getRange(r + 1, 17).setValue(stampedNote);
       SpreadsheetApp.flush();
       return {
         kode_rencana: kodeRencana,
         status_rencana: statusRencana,
-        catatan_petugas: catatanPetugas
+        catatan_petugas: stampedNote
       };
     }
   }
@@ -2404,6 +2439,23 @@ function normalizeWhatsApp_(input) {
     return '62' + digits;
   }
   return digits;
+}
+
+function formatRoleLabel_(role) {
+  var r = normalizeRole_(role);
+  if (r === 'SUPER_ADMIN') return 'Super Admin';
+  if (r === 'RESEPSIONIS') return 'Front Office';
+  if (r === 'SEKRETARIS') return 'Sekretaris Pimpinan';
+  if (r === 'PIMPINAN') return 'Pimpinan';
+  if (r === 'PEJABAT') return 'Pejabat';
+  return r || 'Petugas';
+}
+
+function formatAuditStamp_(currentUser) {
+  var nama = cleanText_((currentUser && currentUser.nama_petugas) || 'Petugas', 80);
+  var roleLabel = formatRoleLabel_(currentUser && currentUser.role);
+  var waktu = formatDatePart_(new Date(), 'dd/MM/yyyy HH:mm') + ' WITA';
+  return nama + ' (' + roleLabel + ') • ' + waktu;
 }
 
 function normalizeRole_(rawRole) {
