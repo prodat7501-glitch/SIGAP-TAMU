@@ -32,6 +32,8 @@ import { TupoksiHelper } from '@/components/TupoksiHelper';
 import { fetchPublicStatus, submitPlannedVisit } from '@/lib/gas-api';
 import {
   formatVisitCategory,
+  GENERASI_USIA_OPTIONS,
+  JENIS_KELAMIN_OPTIONS,
   MAKSUD_KUNJUNGAN_OPTIONS,
   normalizeWhatsAppInput,
 } from '@/lib/formatters';
@@ -100,6 +102,8 @@ function RencanaKunjunganContent() {
   const [email, setEmail] = useState('');
   const [namaTamu, setNamaTamu] = useState('');
   const [nikIdentitas, setNikIdentitas] = useState('');
+  const [jenisKelamin, setJenisKelamin] = useState('');
+  const [generasiUsia, setGenerasiUsia] = useState('');
   const [asalInstansi, setAsalInstansi] = useState('');
   const [alamat, setAlamat] = useState('');
 
@@ -181,6 +185,14 @@ function RencanaKunjunganContent() {
       setError('Mohon lengkapi nama lengkap Anda.');
       return;
     }
+    if (!jenisKelamin) {
+      setError('Mohon pilih jenis kelamin Anda.');
+      return;
+    }
+    if (!generasiUsia) {
+      setError('Mohon pilih kelompok generasi usia Anda.');
+      return;
+    }
     if (asalInstansi.trim().length < 2) {
       setError(
         jenisTamu === 'INTERNAL'
@@ -249,6 +261,8 @@ function RencanaKunjunganContent() {
         kategori_keperluan: finalKategori,
         maksud_tujuan: maksudTujuan.trim(),
         jumlah_rombongan: jumlahRombongan,
+        jenis_kelamin: jenisKelamin,
+        generasi_usia: generasiUsia,
       });
       setCreatedPlan(res.data);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -611,6 +625,51 @@ function RencanaKunjunganContent() {
                         placeholder="Disamarkan pada layar publik"
                         className="sigap-input"
                       />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#292524]">
+                        Jenis Kelamin <span className="text-[#B91C1C]">*</span>
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {JENIS_KELAMIN_OPTIONS.map((jk) => (
+                          <button
+                            key={jk}
+                            type="button"
+                            onClick={() => setJenisKelamin(jk)}
+                            className={`py-2.5 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                              jenisKelamin === jk
+                                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                                : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
+                            }`}
+                          >
+                            {jk}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan_generasi"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Generasi Usia <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <select
+                        id="plan_generasi"
+                        required
+                        value={generasiUsia}
+                        onChange={(e) => setGenerasiUsia(e.target.value)}
+                        className="sigap-input bg-white"
+                      >
+                        <option value="">-- Pilih Generasi Usia --</option>
+                        {GENERASI_USIA_OPTIONS.map((g) => (
+                          <option key={g.value} value={g.value}>
+                            {g.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div className="sm:col-span-2 space-y-1.5">

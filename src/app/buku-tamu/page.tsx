@@ -36,6 +36,8 @@ import {
 } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
+  GENERASI_USIA_OPTIONS,
+  JENIS_KELAMIN_OPTIONS,
   MAKSUD_KUNJUNGAN_OPTIONS,
   normalizeWhatsAppInput,
 } from '@/lib/formatters';
@@ -89,6 +91,8 @@ function DaftarHadirContent() {
   const [noWhatsapp, setNoWhatsapp] = useState('');
   const [namaTamu, setNamaTamu] = useState('');
   const [nikIdentitas, setNikIdentitas] = useState('');
+  const [jenisKelamin, setJenisKelamin] = useState('');
+  const [generasiUsia, setGenerasiUsia] = useState('');
   const [asalInstansi, setAsalInstansi] = useState('');
 
   // Step 2
@@ -148,6 +152,12 @@ function DaftarHadirContent() {
       }
       if ('nik_atau_identitas' in p && p.nik_atau_identitas) {
         setNikIdentitas(String(p.nik_atau_identitas).trim());
+      }
+      if (p.jenis_kelamin) {
+        setJenisKelamin(String(p.jenis_kelamin).trim());
+      }
+      if (p.generasi_usia) {
+        setGenerasiUsia(String(p.generasi_usia).trim());
       }
       setJumlahRombongan(Math.max(1, Number(p.jumlah_rombongan) || 1));
 
@@ -256,6 +266,14 @@ function DaftarHadirContent() {
       setError('Mohon lengkapi nama lengkap Anda.');
       return;
     }
+    if (!String(jenisKelamin ?? '').trim()) {
+      setError('Mohon pilih jenis kelamin Anda.');
+      return;
+    }
+    if (!String(generasiUsia ?? '').trim()) {
+      setError('Mohon pilih kelompok generasi usia Anda.');
+      return;
+    }
     if (String(asalInstansi ?? '').trim().length < 2) {
       setError('Mohon cantumkan asal instansi, satuan kerja, atau masyarakat umum.');
       return;
@@ -330,6 +348,8 @@ function DaftarHadirContent() {
         foto_base64: selfie.fotoBase64,
         skor_deteksi_wajah: selfie.skorDeteksiWajah,
         kode_rencana: loadedPlanCode || undefined,
+        jenis_kelamin: String(jenisKelamin ?? '').trim(),
+        generasi_usia: String(generasiUsia ?? '').trim(),
       });
 
       if (typeof window !== 'undefined') {
@@ -637,6 +657,51 @@ function DaftarHadirContent() {
                           className="sigap-input"
                         />
                       </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#292524]">
+                        Jenis Kelamin <span className="text-[#B91C1C]">*</span>
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {JENIS_KELAMIN_OPTIONS.map((jk) => (
+                          <button
+                            key={jk}
+                            type="button"
+                            onClick={() => setJenisKelamin(jk)}
+                            className={`py-2.5 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                              jenisKelamin === jk
+                                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                                : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
+                            }`}
+                          >
+                            {jk}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="bt_generasi"
+                        className="block text-xs font-semibold text-[#292524]"
+                      >
+                        Generasi Usia <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <select
+                        id="bt_generasi"
+                        required
+                        value={generasiUsia}
+                        onChange={(e) => setGenerasiUsia(e.target.value)}
+                        className="sigap-input bg-white"
+                      >
+                        <option value="">-- Pilih Generasi Usia --</option>
+                        {GENERASI_USIA_OPTIONS.map((g) => (
+                          <option key={g.value} value={g.value}>
+                            {g.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 </div>

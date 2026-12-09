@@ -17,6 +17,8 @@ import { SelectedOfficialCard } from '@/components/SelectedOfficialCard';
 import { submitGuestCheckIn } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
+  GENERASI_USIA_OPTIONS,
+  JENIS_KELAMIN_OPTIONS,
   MAKSUD_KUNJUNGAN_OPTIONS,
   normalizeWhatsAppInput,
 } from '@/lib/formatters';
@@ -91,6 +93,8 @@ export function GuestbookForm({
 
   const [namaTamu, setNamaTamu] = useState('');
   const [nikIdentitas, setNikIdentitas] = useState('');
+  const [jenisKelamin, setJenisKelamin] = useState('');
+  const [generasiUsia, setGenerasiUsia] = useState('');
   const [asalInstansi, setAsalInstansi] = useState('');
   const [noWhatsapp, setNoWhatsapp] = useState('');
   const [tujuanPejabat, setTujuanPejabat] = useState('');
@@ -121,6 +125,8 @@ export function GuestbookForm({
   const canSubmit =
     !submitting &&
     namaTamu.trim().length >= 2 &&
+    jenisKelamin.length > 0 &&
+    generasiUsia.length > 0 &&
     asalInstansi.trim().length >= 2 &&
     noWhatsapp.replace(/[^0-9]/g, '').length >= 10 &&
     finalTujuan.length >= 2 &&
@@ -153,6 +159,8 @@ export function GuestbookForm({
         jumlah_rombongan: jumlahRombongan,
         foto_base64: selfie.fotoBase64,
         skor_deteksi_wajah: selfie.skorDeteksiWajah,
+        jenis_kelamin: jenisKelamin,
+        generasi_usia: generasiUsia,
       });
 
       if (typeof window !== 'undefined') {
@@ -288,6 +296,51 @@ export function GuestbookForm({
               <p className="text-[11px] text-[#78716C]">
                 Digunakan petugas apabila diperlukan konfirmasi jadwal kunjungan.
               </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-[#292524]">
+                Jenis Kelamin <span className="text-[#B91C1C]">*</span>
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {JENIS_KELAMIN_OPTIONS.map((jk) => (
+                  <button
+                    key={jk}
+                    type="button"
+                    onClick={() => setJenisKelamin(jk)}
+                    className={`py-2.5 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      jenisKelamin === jk
+                        ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                        : 'bg-white text-[#44403C] border-[#D6D3D1] hover:bg-[#FAF9F6]'
+                    }`}
+                  >
+                    {jk}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="gb_generasi"
+                className="block text-xs font-semibold text-[#292524]"
+              >
+                Generasi Usia <span className="text-[#B91C1C]">*</span>
+              </label>
+              <select
+                id="gb_generasi"
+                required
+                value={generasiUsia}
+                onChange={(e) => setGenerasiUsia(e.target.value)}
+                className="sigap-input bg-white"
+              >
+                <option value="">-- Pilih Generasi Usia --</option>
+                {GENERASI_USIA_OPTIONS.map((g) => (
+                  <option key={g.value} value={g.value}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>

@@ -88,21 +88,29 @@ export default function InternalPanelPage() {
   }, []);
 
   const loadDashboard = useCallback(
-    async (token: string) => {
-      setLoadingDash(true);
-      setDashError(null);
+    async (token: string, options?: { silent?: boolean }) => {
+      const isSilent = options?.silent === true;
+      if (!isSilent) {
+        setLoadingDash(true);
+        setDashError(null);
+      }
       try {
         const res = await fetchDashboardData(token);
         setDashboard(res.data);
+        if (isSilent) setDashError(null);
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Gagal memuat data panel internal.';
-        setDashError(msg);
+        if (!isSilent) {
+          setDashError(msg);
+        }
         if (msg.toLowerCase().includes('sesi')) {
           handleLogout();
         }
       } finally {
-        setLoadingDash(false);
+        if (!isSilent) {
+          setLoadingDash(false);
+        }
       }
     },
     [handleLogout]
@@ -112,8 +120,8 @@ export default function InternalPanelPage() {
     if (!session?.token) return;
     void loadDashboard(session.token);
     const interval = setInterval(() => {
-      void loadDashboard(session.token);
-    }, 45000);
+      void loadDashboard(session.token, { silent: true });
+    }, 60000);
     return () => clearInterval(interval);
   }, [loadDashboard, session?.token]);
 

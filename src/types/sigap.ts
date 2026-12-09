@@ -144,6 +144,8 @@ export interface PlannedVisitPublicRecord {
   jumlah_rombongan: number;
   status_rencana: PlannedVisitStatus;
   catatan_petugas: string;
+  jenis_kelamin?: string;
+  generasi_usia?: string;
 }
 
 export interface FullPlannedVisitRecord extends PlannedVisitPublicRecord {
@@ -177,6 +179,17 @@ export interface PublicSurveySummary {
   periode_awal: string;
   periode_akhir: string;
   distribusi_bintang: Record<string, number>;
+  per_jenis_kelamin?: {
+    laki_laki: number;
+    laki_laki_persen: number;
+    perempuan: number;
+    perempuan_persen: number;
+  };
+  per_generasi?: Array<{
+    generasi: string;
+    jumlah: number;
+    persentase: number;
+  }>;
   unsur_pelayanan: Array<{
     nomor: number;
     nama: string;
@@ -241,6 +254,8 @@ export interface SubmitGuestCheckInPayload {
   foto_base64: string;
   skor_deteksi_wajah: number;
   kode_rencana?: string;
+  jenis_kelamin?: string;
+  generasi_usia?: string;
 }
 
 export interface SubmitPlannedVisitPayload {
@@ -257,6 +272,8 @@ export interface SubmitPlannedVisitPayload {
   kategori_keperluan: VisitCategory;
   maksud_tujuan: string;
   jumlah_rombongan: number;
+  jenis_kelamin?: string;
+  generasi_usia?: string;
 }
 
 export interface SubmitSurveyPayload {

@@ -73,7 +73,9 @@ var HEADERS = {
     'skor_deteksi_wajah',
     'status_kunjungan',
     'catatan_pimpinan',
-    'rating_layanan'
+    'rating_layanan',
+    'jenis_kelamin',
+    'generasi_usia'
   ],
   USERS_INTERNAL: [
     'user_id',
@@ -99,7 +101,9 @@ var HEADERS = {
     'maksud_tujuan',
     'jumlah_rombongan',
     'status_rencana',
-    'catatan_petugas'
+    'catatan_petugas',
+    'jenis_kelamin',
+    'generasi_usia'
   ],
   SURVEI_KEPUASAN: [
     'id_survei',
@@ -112,7 +116,9 @@ var HEADERS = {
     'skor_kecepatan',
     'skor_kenyamanan',
     'skor_informasi',
-    'saran_masukan'
+    'saran_masukan',
+    'jenis_kelamin',
+    'generasi_usia'
   ]
 };
 
@@ -733,9 +739,13 @@ function handleSubmitGuestCheckIn_(payload) {
   var kategoriKeperluan = cleanText_(payload.kategori_keperluan, 120) || 'Lainnya';
   var maksudTujuan = cleanText_(payload.maksud_tujuan, 600);
   var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
+  var jenisKelamin = cleanText_(payload.jenis_kelamin, 30);
+  var generasiUsia = cleanText_(payload.generasi_usia, 60);
   var fotoBase64 = String(payload.foto_base64 || '').trim();
   var skorDeteksi = parseFloat(payload.skor_deteksi_wajah);
   var kodeRencanaAsal = cleanText_(payload.kode_rencana, 30).toUpperCase();
+  var jenisKelamin = cleanText_(payload.jenis_kelamin, 30);
+  var generasiUsia = cleanText_(payload.generasi_usia, 60);
 
   if (!namaTamu || namaTamu.length < 2) {
     throw new Error('Mohon lengkapi nama lengkap Anda.');
@@ -801,7 +811,9 @@ function handleSubmitGuestCheckIn_(payload) {
       skorFormatted,           // N: skor_deteksi_wajah
       'MENUNGGU_KONFIRMASI',   // O: status_kunjungan
       '',                      // P: catatan_pimpinan
-      ''                       // Q: rating_layanan
+      '',                      // Q: rating_layanan
+      jenisKelamin,            // R: jenis_kelamin
+      generasiUsia             // S: generasi_usia
     ];
 
     sheet.appendRow(newRow);
@@ -851,6 +863,8 @@ function handleSubmitPlannedVisit_(payload) {
   var kategoriKeperluan = cleanText_(payload.kategori_keperluan, 120) || 'Lainnya';
   var maksudTujuan = cleanText_(payload.maksud_tujuan, 600);
   var jumlahRombongan = parseInt(payload.jumlah_rombongan, 10);
+  var jenisKelamin = cleanText_(payload.jenis_kelamin, 30);
+  var generasiUsia = cleanText_(payload.generasi_usia, 60);
 
   if (!tanggalRencana) {
     throw new Error('Mohon pilih tanggal rencana kunjungan.');
@@ -906,7 +920,9 @@ function handleSubmitPlannedVisit_(payload) {
       maksudTujuan,
       jumlahRombongan,
       'TERJADWAL',
-      ''
+      '',
+      jenisKelamin,
+      generasiUsia
     ]);
     SpreadsheetApp.flush();
 
@@ -955,7 +971,9 @@ function handleLookupPlannedVisit_(payload) {
         maksud_tujuan: String(p.maksud_tujuan || ''),
         jumlah_rombongan: Number(p.jumlah_rombongan) || 1,
         status_rencana: String(p.status_rencana || 'TERJADWAL'),
-        catatan_petugas: String(p.catatan_petugas || '')
+        catatan_petugas: String(p.catatan_petugas || ''),
+        jenis_kelamin: String(p.jenis_kelamin || ''),
+        generasi_usia: String(p.generasi_usia || '')
       };
     }
   }
@@ -1053,6 +1071,9 @@ function handleSubmitSurvey_(payload) {
     var surveySheet = ss.getSheetByName(CONFIG.SHEETS.SURVEI_KEPUASAN);
     var idSurvei = generateNextCode_(surveySheet, 'S', now);
 
+    var guestGender = cleanText_(found.record.jenis_kelamin, 30);
+    var guestGen = cleanText_(found.record.generasi_usia, 60);
+
     surveySheet.appendRow([
       idSurvei,
       nowIso,
@@ -1064,7 +1085,9 @@ function handleSubmitSurvey_(payload) {
       clampScore_(skorKecepatan),
       clampScore_(skorKenyamanan),
       clampScore_(skorInformasi),
-      saranMasukan
+      saranMasukan,
+      guestGender,
+      guestGen
     ]);
 
     // Sekaligus perbarui rating & tandai Check-Out selesai di DATA_TAMU
@@ -1092,6 +1115,13 @@ function handleSubmitSurvey_(payload) {
 
 function handleGetPublicSurveySummary_() {
   var surveys = readSheetObjects_(CONFIG.SHEETS.SURVEI_KEPUASAN);
+  var guests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var guestByTicket = {};
+  for (var gi = 0; gi < guests.length; gi++) {
+    var tk = String(guests[gi].kode_tiket || '').trim().toUpperCase();
+    if (tk) guestByTicket[tk] = guests[gi];
+  }
+
   var total = 0;
   var sumUtama = 0;
   var sumKeramahan = 0;
@@ -1099,6 +1129,8 @@ function handleGetPublicSurveySummary_() {
   var sumKenyamanan = 0;
   var sumInformasi = 0;
   var dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  var genderCounts = { 'Laki-laki': 0, 'Perempuan': 0 };
+  var generationCounts = {};
   var earliestDate = '';
   var latestDate = '';
 
@@ -1122,6 +1154,24 @@ function handleGetPublicSurveySummary_() {
     var rounded = Math.max(1, Math.min(5, Math.round(rUtama)));
     dist[rounded] = (dist[rounded] || 0) + 1;
 
+    // Ambil demografi dari SURVEI_KEPUASAN (fallback ke DATA_TAMU jika survei lama)
+    var ticketRef = String(s.kode_tiket || '').trim().toUpperCase();
+    var linkedGuest = guestByTicket[ticketRef] || {};
+    var jk = cleanText_(s.jenis_kelamin || linkedGuest.jenis_kelamin, 30);
+    var gen = cleanText_(s.generasi_usia || linkedGuest.generasi_usia, 60);
+
+    if (jk.toLowerCase().indexOf('laki') !== -1) {
+      genderCounts['Laki-laki']++;
+    } else if (jk.toLowerCase().indexOf('perempuan') !== -1) {
+      genderCounts['Perempuan']++;
+    }
+
+    if (gen) {
+      generationCounts[gen] = (generationCounts[gen] || 0) + 1;
+    } else {
+      generationCounts['Belum Diisi'] = (generationCounts['Belum Diisi'] || 0) + 1;
+    }
+
     if (s.waktu_survei) {
       var dObj = new Date(s.waktu_survei);
       if (!isNaN(dObj.getTime())) {
@@ -1131,6 +1181,28 @@ function handleGetPublicSurveySummary_() {
       }
     }
   }
+
+  var genderTotal = genderCounts['Laki-laki'] + genderCounts['Perempuan'];
+  var perJenisKelamin = {
+    laki_laki: genderCounts['Laki-laki'],
+    laki_laki_persen: genderTotal > 0 ? Number(((genderCounts['Laki-laki'] / genderTotal) * 100).toFixed(2)) : 0,
+    perempuan: genderCounts['Perempuan'],
+    perempuan_persen: genderTotal > 0 ? Number(((genderCounts['Perempuan'] / genderTotal) * 100).toFixed(2)) : 0
+  };
+
+  var perGenerasi = [];
+  for (var genKey in generationCounts) {
+    if (generationCounts[genKey] > 0) {
+      perGenerasi.push({
+        generasi: genKey,
+        jumlah: generationCounts[genKey],
+        persentase: total > 0 ? Number(((generationCounts[genKey] / total) * 100).toFixed(1)) : 0
+      });
+    }
+  }
+  perGenerasi.sort(function (a, b) {
+    return b.jumlah - a.jumlah;
+  });
 
   var avgUtama = total > 0 ? Number((sumUtama / total).toFixed(2)) : 0;
   var avgKeramahan = total > 0 ? Number((sumKeramahan / total).toFixed(2)) : 0;
@@ -1168,6 +1240,8 @@ function handleGetPublicSurveySummary_() {
     periode_awal: earliestDate,
     periode_akhir: latestDate,
     distribusi_bintang: dist,
+    per_jenis_kelamin: perJenisKelamin,
+    per_generasi: perGenerasi,
     unsur_pelayanan: [
       {
         nomor: 1,

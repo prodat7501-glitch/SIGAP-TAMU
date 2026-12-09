@@ -126,28 +126,39 @@ export default function DashboardHomePage() {
     return () => clearInterval(timer);
   }, []);
 
-  const loadDashboard = useCallback(async (from: string, to: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchPublicStatus({ start_date: from, end_date: to });
-      setData(res.data);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memuat statistik kunjungan dan kehadiran pimpinan.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadDashboard = useCallback(
+    async (from: string, to: string, options?: { silent?: boolean }) => {
+      const isSilent = options?.silent === true;
+      if (!isSilent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const res = await fetchPublicStatus({ start_date: from, end_date: to });
+        setData(res.data);
+        if (isSilent) setError(null);
+      } catch (err) {
+        if (!isSilent) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal memuat statistik kunjungan dan kehadiran pimpinan.'
+          );
+        }
+      } finally {
+        if (!isSilent) {
+          setLoading(false);
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadDashboard(dateFrom, dateTo);
     const interval = setInterval(() => {
-      void loadDashboard(dateFrom, dateTo);
-    }, 90000);
+      void loadDashboard(dateFrom, dateTo, { silent: true });
+    }, 120000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -125,6 +125,18 @@ export const VISIT_STATUS_META: Record<
   },
 };
 
+export const JENIS_KELAMIN_OPTIONS = ['Laki-laki', 'Perempuan'] as const;
+
+export const GENERASI_USIA_OPTIONS = [
+  { value: 'Gen Z', label: 'Gen Z (< 28 tahun • Lahir 1997–2012)' },
+  { value: 'Milenial', label: 'Milenial (28–43 tahun • Lahir 1981–1996)' },
+  { value: 'Gen X', label: 'Gen X (44–59 tahun • Lahir 1965–1980)' },
+  {
+    value: 'Baby Boomer / Lansia',
+    label: 'Baby Boomer / Lansia (≥ 60 tahun • Lahir ≤ 1964)',
+  },
+] as const;
+
 export const MAKSUD_KUNJUNGAN_OPTIONS = [
   'Permohonan Informasi',
   'Koordinasi Kelembagaan',

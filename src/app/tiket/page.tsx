@@ -212,7 +212,7 @@ function TicketLookupContent() {
                     <p className="text-xs sm:text-sm text-[#57534E]">
                       Berikan penilaian pelayanan lalu tekan tombol Check-Out, atau isi{' '}
                       <Link
-                        href="/survei"
+                        href={`/survei?isi=1&kode=${encodeURIComponent(ticket.kode_tiket)}`}
                         className="font-semibold text-[#7F1D1D] underline"
                       >
                         Survei Kepuasan Lengkap
