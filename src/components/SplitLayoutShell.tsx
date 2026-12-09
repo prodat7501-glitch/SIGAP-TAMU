@@ -8,7 +8,6 @@ import {
   ArrowRight,
   BarChart3,
   BookOpenCheck,
-  Building2,
   CalendarCheck,
   Check,
   Info,
@@ -79,18 +78,23 @@ export function SplitLayoutShell({
       {/* Panel Samping Kiri (Deep Maroon Institutional Gradient — Tanpa Navy) */}
       <aside className="no-print lg:w-[345px] xl:w-[380px] shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto bg-gradient-to-br from-[#881337] via-[#7F1D1D] to-[#4A0E12] text-[#FAF9F6] border-b-2 lg:border-b-0 lg:border-r-2 border-[#B45309]/70 flex flex-col justify-between">
         <div className="p-5 sm:p-7 space-y-6">
-          {/* Header Identitas Instansi & Tombol Kembali */}
+          {/* Header Identitas Instansi (Logo KPU + Kop 2 Baris) & Tombol Kembali */}
           <div className="flex items-center justify-between gap-3">
             <Link href="/" className="flex items-center gap-3 min-w-0 group">
-              <div className="w-10 h-10 rounded-lg bg-[#1C1917]/35 border border-[#D97706]/60 flex items-center justify-center shrink-0">
-                <Building2 className="w-5 h-5 text-[#FEF3C7]" strokeWidth={1.75} />
+              <div className="w-12 h-12 rounded-lg bg-white/95 border border-[#D97706]/70 p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo-kpu.png"
+                  alt="Logo Komisi Pemilihan Umum Kabupaten Gorontalo"
+                  className="w-full h-full object-contain"
+                />
               </div>
-              <div className="min-w-0">
-                <span className="font-heading text-base font-bold tracking-tight text-white block leading-tight">
-                  SIGAP TAMU
+              <div className="min-w-0 leading-tight">
+                <span className="font-heading text-[13px] sm:text-sm font-bold tracking-tight text-white block">
+                  Komisi Pemilihan Umum
                 </span>
-                <span className="text-[11px] text-[#FDE68A]/90 block truncate">
-                  Gerbang Pelayanan Tamu Digital
+                <span className="text-xs sm:text-[13px] font-semibold text-[#FDE68A] block mt-0.5">
+                  Kabupaten Gorontalo
                 </span>
               </div>
             </Link>
@@ -303,16 +307,15 @@ export function SplitLayoutShell({
             </Link>
           </div>
 
-          <p className="text-[11px] text-[#FAF9F6]/65 leading-relaxed">
-            SIGAP TAMU — Sistem Informasi Gerbang Administrasi Pelayanan Tamu
-            Instansi.
+          <p className="text-[11px] text-[#FAF9F6]/70 leading-relaxed">
+            SIGAP TAMU — Komisi Pemilihan Umum Kabupaten Gorontalo.
           </p>
         </div>
       </aside>
 
-      {/* Kanvas Konten Utama (Kanan — Warm Alabaster) */}
+      {/* Kanvas Konten Utama (Kanan — Lebar Penuh Warm Alabaster) */}
       <main className="flex-1 min-w-0 bg-[#FAF9F6]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 sm:py-8">
           {children}
         </div>
       </main>

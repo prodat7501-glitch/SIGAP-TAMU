@@ -9,7 +9,7 @@ export default function PrivasiPage() {
       title="Kebijakan Privasi"
       description="Penjelasan mengenai bagaimana data pengunjung dan swafoto verifikasi dikumpulkan, dilindungi, dan digunakan dalam layanan SIGAP TAMU."
     >
-      <article className="sigap-card p-6 sm:p-8 space-y-6 max-w-3xl">
+      <article className="sigap-card p-6 sm:p-8 space-y-6 max-w-4xl">
         <div className="flex items-center gap-3 pb-4 border-b border-[#E7E5E4]">
           <div className="w-10 h-10 rounded-lg bg-[#FDF2F2] border border-[#F8D7DA] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5 text-[#7F1D1D]" strokeWidth={1.75} />

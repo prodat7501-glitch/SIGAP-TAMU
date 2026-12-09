@@ -122,7 +122,7 @@ export function PublicDashboardCharts({ stats }: PublicDashboardChartsProps) {
             </defs>
 
             {/* Garis Grid Horizontal */}
-            {[0, 0.5, 1].map((step) => {
+            {(maxWeekVal <= 1 ? [0, 1] : [0, 0.5, 1]).map((step) => {
               const y = padT + innerH - step * innerH;
               const val = Math.round(step * maxWeekVal);
               return (

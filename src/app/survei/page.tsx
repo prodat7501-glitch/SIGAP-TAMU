@@ -143,7 +143,7 @@ export default function SurveiPage() {
       description="Masukan Anda membantu kami menjaga mutu pelayanan tamu. Masukkan nomor WhatsApp atau kode tiket kunjungan yang terdaftar untuk mulai mengisi survei."
       sidebarNote="Pengisian survei secara otomatis juga mencatat waktu selesai kunjungan (Check-Out) apabila kunjungan Anda masih berstatus aktif."
     >
-      <div className="max-w-2xl mx-auto space-y-5">
+      <div className="max-w-3xl mx-auto space-y-5">
         {/* Gerbang Pencarian Kunjungan (Seperti survey.php) */}
         <section className="sigap-card p-5 sm:p-6 space-y-4">
           <div className="space-y-1">

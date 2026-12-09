@@ -2,9 +2,14 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'SIGAP TAMU — Sistem Layanan Buku Tamu Digital Instansi',
+  title: 'SIGAP TAMU — Komisi Pemilihan Umum Kabupaten Gorontalo',
   description:
-    'Sistem Informasi Gerbang Administrasi Pelayanan Tamu: dasbor statistik kunjungan, rencana kunjungan, daftar hadir tamu berverifikasi wajah, dan survei kepuasan layanan.',
+    'Sistem Informasi Gerbang Administrasi Pelayanan Tamu Komisi Pemilihan Umum Kabupaten Gorontalo: dasbor statistik kunjungan, rencana kunjungan, daftar hadir tamu berverifikasi wajah, dan survei kepuasan layanan.',
+  icons: {
+    icon: '/logo-kpu.png',
+    shortcut: '/logo-kpu.png',
+    apple: '/logo-kpu.png',
+  },
 };
 
 export const viewport: Viewport = {

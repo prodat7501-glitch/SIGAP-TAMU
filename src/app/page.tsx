@@ -132,9 +132,9 @@ export default function DashboardHomePage() {
 
   return (
     <SplitLayoutShell
-      eyebrow="LAYANAN BUKU TAMU DIGITAL"
-      title="Sistem Layanan Tamu"
-      description="Selamat datang di SIGAP TAMU. Silakan periksa ketersediaan pimpinan dan pilih layanan di bawah ini agar kunjungan Anda tercatat dengan tertib."
+      eyebrow="KPU KABUPATEN GORONTALO"
+      title="SIGAP TAMU"
+      description="Selamat datang di Layanan Buku Tamu Digital. Silakan periksa ketersediaan pimpinan dan pilih layanan di bawah ini agar kunjungan Anda tercatat dengan tertib."
       showServiceCards
     >
       <div className="space-y-6">
@@ -155,7 +155,7 @@ export default function DashboardHomePage() {
 
           <form
             onSubmit={handleApplyFilter}
-            className="flex flex-wrap items-end gap-2 bg-white border border-[#E7E5E4] rounded-lg p-2.5 shadow-[0_1px_2px_rgba(28,25,23,0.05)]"
+            className="flex flex-wrap sm:flex-nowrap items-end gap-2 bg-white border border-[#E7E5E4] rounded-lg p-2.5 shadow-[0_1px_2px_rgba(28,25,23,0.05)] shrink-0"
           >
             <div className="space-y-1">
               <label
@@ -340,7 +340,7 @@ export default function DashboardHomePage() {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                 {(data?.daftar_pejabat || []).map((off) => {
                   const meta =
                     LEADER_STATUS_META[off.status_kehadiran] ||
