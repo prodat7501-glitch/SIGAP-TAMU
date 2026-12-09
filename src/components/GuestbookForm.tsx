@@ -13,6 +13,7 @@ import {
   FaceCaptureCamera,
   type CapturedSelfie,
 } from '@/components/FaceCaptureCamera';
+import { SelectedOfficialCard } from '@/components/SelectedOfficialCard';
 import { submitGuestCheckIn } from '@/lib/gas-api';
 import {
   formatIndonesianDateTime,
@@ -324,6 +325,10 @@ export function GuestbookForm({
                 ))}
                 <option value="LAINNYA">Lainnya (Sebutkan secara manual)</option>
               </select>
+              <SelectedOfficialCard
+                officials={officials}
+                selectedValue={tujuanPejabat}
+              />
               {tujuanPejabat === 'LAINNYA' && (
                 <input
                   type="text"

@@ -25,6 +25,7 @@ import {
   Users,
 } from 'lucide-react';
 import { SplitLayoutShell, type SidebarStep } from '@/components/SplitLayoutShell';
+import { SelectedOfficialCard } from '@/components/SelectedOfficialCard';
 import { TupoksiHelper } from '@/components/TupoksiHelper';
 import { fetchPublicStatus, submitPlannedVisit } from '@/lib/gas-api';
 import {
@@ -763,6 +764,11 @@ export default function RencanaKunjunganPage() {
                       ))}
                       <option value="LAINNYA">Lainnya (Sebutkan secara manual)</option>
                     </select>
+
+                    <SelectedOfficialCard
+                      officials={officials}
+                      selectedValue={tujuanPejabat}
+                    />
 
                     {tujuanPejabat === 'LAINNYA' && (
                       <div className="space-y-1 pt-1">
