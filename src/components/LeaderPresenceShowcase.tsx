@@ -50,7 +50,7 @@ function SpotlightPortrait({
 }) {
   const resolvedId = extractDriveFileId(photoUrl, driveFileId);
   const primarySrc = resolvedId
-    ? `https://drive.google.com/thumbnail?id=${resolvedId}&sz=w900`
+    ? `https://drive.google.com/thumbnail?id=${resolvedId}&sz=w1200`
     : photoUrl || '';
 
   const [src, setSrc] = useState(primarySrc);
@@ -59,7 +59,7 @@ function SpotlightPortrait({
   useEffect(() => {
     const nextId = extractDriveFileId(photoUrl, driveFileId);
     const next = nextId
-      ? `https://drive.google.com/thumbnail?id=${nextId}&sz=w900`
+      ? `https://drive.google.com/thumbnail?id=${nextId}&sz=w1200`
       : photoUrl || '';
     setSrc(next);
     setFailed(!next);
@@ -148,11 +148,11 @@ export function LeaderPresenceShowcase({
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
-        {/* Area Potret Besar */}
-        <div className="relative h-72 sm:h-80 lg:h-[315px] bg-[#1C1917] overflow-hidden shrink-0">
+        {/* Area Potret Besar — Memenuhi Tinggi Panel Kiri Secara Proporsional */}
+        <div className="relative flex-1 min-h-[400px] sm:min-h-[460px] lg:min-h-[510px] bg-gradient-to-b from-[#292524] via-[#1C1917] to-[#1C1917] overflow-hidden">
           <div
             key={activeOfficial.id_pejabat}
-            className="w-full h-full sigap-spotlight-fade"
+            className="absolute inset-0 sigap-spotlight-fade"
           >
             <SpotlightPortrait
               name={activeOfficial.nama_pejabat}
@@ -239,10 +239,10 @@ export function LeaderPresenceShowcase({
           )}
         </div>
 
-        {/* Detail Nama, Jabatan, Status & Aksi Cepat */}
+        {/* Detail Nama, Jabatan, Status & Aksi Cepat (Rapat Tanpa Ruang Kosong Berlebih) */}
         <div
           key={`meta-${activeOfficial.id_pejabat}`}
-          className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-4 sigap-spotlight-fade"
+          className="shrink-0 p-4 sm:p-5 flex flex-col gap-3.5 sigap-spotlight-fade"
         >
           <div className="space-y-1.5 text-center sm:text-left">
             <h3 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] leading-snug">

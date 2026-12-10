@@ -38,7 +38,7 @@ async function compressOfficialPortrait(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Format gambar tidak dapat dibaca.'));
       img.onload = () => {
-        const maxDim = 400;
+        const maxDim = 800;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
         const height = Math.max(1, Math.round(img.height * scale));
