@@ -18,10 +18,9 @@ import {
   Users,
 } from 'lucide-react';
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
-import { OfficialAvatar } from '@/components/OfficialAvatar';
+import { LeaderPresenceShowcase } from '@/components/LeaderPresenceShowcase';
 import { PublicDashboardCharts } from '@/components/PublicDashboardCharts';
 import { fetchPublicStatus } from '@/lib/gas-api';
-import { LEADER_STATUS_META } from '@/lib/formatters';
 import type {
   OfficialRecord,
   PublicDashboardStats,
@@ -562,111 +561,22 @@ export default function DashboardHomePage() {
 
           <div className="p-4 sm:p-5 space-y-4">
             {loading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {[1, 2, 3, 4, 5, 6].map((i) => (
-                  <div
-                    key={i}
-                    className="h-32 rounded-lg bg-[#F5F5F4] animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : dashboardOfficials.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[#78716C]">
-                Belum ada pejabat yang ditampilkan pada papan kehadiran Dashboard.
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div className="lg:col-span-4 h-[420px] rounded-xl bg-[#F5F5F4] animate-pulse" />
+                <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <div
+                      key={i}
+                      className="h-32 rounded-lg bg-[#F5F5F4] animate-pulse"
+                    />
+                  ))}
+                </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {dashboardOfficials.map((off) => {
-                  const meta =
-                    LEADER_STATUS_META[off.status_kehadiran] ||
-                    LEADER_STATUS_META.ADA_DI_KANTOR;
-                  const isPrimary = off.id_pejabat.toUpperCase() === 'PIM-01';
-                  const isLivePulse =
-                    off.status_kehadiran === 'ADA_DI_KANTOR' ||
-                    off.status_kehadiran === 'SEDANG_RAPAT';
-                  const encodedTarget = encodeURIComponent(
-                    getOfficialTargetParam(off)
-                  );
-
-                  return (
-                    <article
-                      key={off.id_pejabat}
-                      className={`rounded-lg border p-4 flex flex-col justify-between gap-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[#B45309]/65 ${
-                        isPrimary
-                          ? 'border-[#B45309]/60 bg-[#FFFDF9] shadow-[0_2px_10px_rgba(180,83,9,0.08)]'
-                          : 'border-[#E7E5E4] bg-[#FAF9F6]'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5 sm:gap-4">
-                        <OfficialAvatar
-                          name={off.nama_pejabat}
-                          photoUrl={off.url_foto_pejabat}
-                          driveFileId={off.drive_foto_pejabat_id}
-                          size="xl"
-                        />
-
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-sm font-bold text-[#1C1917] leading-snug">
-                              {off.nama_pejabat}
-                            </h3>
-                            <span
-                              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 shadow-2xs ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
-                            >
-                              <span className="relative flex h-2 w-2 shrink-0">
-                                {isLivePulse && (
-                                  <span
-                                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${meta.dotColor}`}
-                                  />
-                                )}
-                                <span
-                                  className={`relative inline-flex rounded-full h-2 w-2 ${meta.dotColor}`}
-                                />
-                              </span>
-                              {meta.shortLabel}
-                            </span>
-                          </div>
-
-                          <p className="text-xs font-medium text-[#57534E] leading-relaxed">
-                            {off.jabatan}
-                          </p>
-
-                          {off.nip_pejabat && (
-                            <p className="text-[11px] text-[#78716C]">
-                              NIP. {off.nip_pejabat}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {off.keterangan_publik &&
-                        off.status_kehadiran !== 'ADA_DI_KANTOR' && (
-                          <p className="text-xs text-[#57534E] bg-white border border-[#E7E5E4] rounded-lg px-3 py-2 leading-relaxed">
-                            {off.keterangan_publik}
-                          </p>
-                        )}
-
-                      {/* Tombol Aksi 1-Klik Langsung dari Kartu Pejabat */}
-                      <div className="pt-2.5 border-t border-[#E7E5E4]/80 grid grid-cols-2 gap-2">
-                        <Link
-                          href={`/buku-tamu?tujuan=${encodedTarget}`}
-                          className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold py-1.5 px-2.5 rounded-lg bg-[#FDF2F2] hover:bg-[#7F1D1D] text-[#7F1D1D] hover:text-white border border-[#F8D7DA] transition-colors"
-                        >
-                          <BookOpenCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Bertamu</span>
-                        </Link>
-                        <Link
-                          href={`/rencana-kunjungan?tujuan=${encodedTarget}`}
-                          className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#F5F5F4] text-[#44403C] border border-[#D6D3D1] transition-colors"
-                        >
-                          <CalendarCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Jadwalkan</span>
-                        </Link>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+              <LeaderPresenceShowcase
+                officials={dashboardOfficials}
+                getOfficialTargetParam={getOfficialTargetParam}
+              />
             )}
 
             {/* Strip Ringkasan Lobi Hari Ini */}

@@ -22,9 +22,11 @@
     3. `Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto` (ukuran kecil, jelas dibaca)
   - **Navigasi Desktop:** Horizontal penuh (`Dashboard`, `Rencana Kunjungan`, `Daftar Hadir`, `Survei`, `Cek Tiket`, `Panel Internal`).
   - **Navigasi Ponsel (Mobile-First Responsive):** Drawer menu atas + bilah navigasi bawah tetap (*sticky mobile bottom bar*) berisi 4 pintasan utama (`Beranda`, `Rencana`, `Hadir`, `Survei`) agar nyaman dioperasikan dengan satu tangan di layar handphone.
-- **Direktori Pejabat di Dashboard (`/`):**
+- **Direktori Pejabat di Dashboard (`/` — `LeaderPresenceShowcase.tsx`):**
   - Menggunakan efek fokus eksekutif (`.sigap-presence-spotlight`): garis aksen atas Maroon–Brass Gold, bingkai berhalo hangat lembut, badge **Status Langsung** berdenyut, pita arahan *Langkah Pertama* agar tamu memeriksa kehadiran pimpinan sebelum mengisi Daftar Hadir / Rencana Kunjungan, serta pintasan gulir cepat dari Hero.
-  - Grid simetris responsif (1 kolom mobile, 2 kolom tablet, 3 kolom desktop) dengan foto potret bundar `68px` (fallback inisial elegan bila belum ada foto), nama lengkap, jabatan tampil penuh tanpa terpotong, NIP (bila diisi), badge status berdenyut hidup (`Ada` / `Sedang Rapat`), efek angkat halus saat disentuh/hover, serta 2 tombol aksi langsung (**Bertamu** dan **Jadwalkan**).
+  - Tata letak **2 Panel Responsif** (`lg:grid-cols-12`, bertumpuk vertikal di ponsel):
+    1. **Panel Kiri (`lg:col-span-4` — Sorotan Besar Bergantian):** Menampilkan potret besar pimpinan (`object-cover object-top` agar wajah/kopiah/hijab tidak terpotong) yang bergantian otomatis tiap 5 detik (jeda saat *hover*, dilengkapi tombol geser kiri/kanan dan titik slide), nama lengkap, jabatan utuh, NIP, badge status kehadiran hidup, keterangan publik, serta tombol **Bertamu** dan **Jadwalkan**.
+    2. **Panel Kanan (`lg:col-span-8` — Keseluruhan Pimpinan):** Menampilkan seluruh pimpinan dalam grid 2 kolom (`md:grid-cols-2`) lengkap dengan foto bundar `64px`, nama, jabatan utuh, NIP, status berdenyut, sorotan aktif yang sinkron dengan panel kiri (dapat diklik untuk menyorot di panel kiri), serta tombol **Bertamu** dan **Jadwalkan**.
 - **Efek Notifikasi Kondisional pada Menu `Panel Internal` (`.sigap-panel-alert`):**
   - Aktif **hanya** ketika terdapat Rencana Kunjungan tertunda (`rencana_menunggu > 0`): tombol **Panel Internal** di header desktop (serta tombol menu & drawer di ponsel) menampilkan pendaran hangat Maroon–Brass Gold, sapuan kilau lembut, titik indikator berdenyut, dan angka jumlah rencana kunjungan baru.
   - Ketika tidak ada rencana kunjungan tertunda (`0`), tombol **Panel Internal** tampil normal dan tenang tanpa efek maupun badge.

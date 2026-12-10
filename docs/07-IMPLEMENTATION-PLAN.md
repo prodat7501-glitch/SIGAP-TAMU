@@ -12,7 +12,7 @@
 
 ## 2. Struktur Halaman & Modul Utama
 - **Halaman Publik:**
-  - `/` (`src/app/page.tsx`) — Executive Bento Dashboard, jam WITA live, 4 KPI, direktori kehadiran pejabat (`tampil_dashboard`) dengan tombol `Bertamu` & `Jadwalkan`, *silent refresh* 2 menit, dan grafik analitik publik (`PublicDashboardCharts.tsx`).
+  - `/` (`src/app/page.tsx`) — Executive Bento Dashboard, jam WITA live, 4 KPI, papan kehadiran pimpinan 2 panel (`LeaderPresenceShowcase.tsx`: sorotan foto besar bergantian kiri + daftar keseluruhan pimpinan kanan) dengan tombol `Bertamu` & `Jadwalkan`, *silent refresh* 2 menit, dan grafik analitik publik (`PublicDashboardCharts.tsx`).
   - `/rencana-kunjungan` (`src/app/rencana-kunjungan/page.tsx`) — Wizard 2 langkah pengajuan jadwal + demografi + pratinjau pejabat + kartu Terima Kasih.
   - `/buku-tamu` (`src/app/buku-tamu/page.tsx`) — Wizard 3 langkah Daftar Hadir Tamu + auto-fill kode rencana + swafoto deteksi wajah (`FaceCaptureCamera.tsx`) + Tiket Digital (`DigitalVisitorPass.tsx`).
   - `/tiket` (`src/app/tiket/page.tsx`) — Cek status disposisi tiket & tombol arahkan ke Survei + Check-Out.
