@@ -265,6 +265,16 @@ function RencanaKunjunganContent() {
         generasi_usia: generasiUsia,
       });
       setCreatedPlan(res.data);
+      if (typeof window !== 'undefined' && res.data?.kode_rencana) {
+        try {
+          window.localStorage.setItem(
+            'sigap_tamu_last_ticket',
+            res.data.kode_rencana
+          );
+        } catch {
+          // Abaikan
+        }
+      }
       window.dispatchEvent(new CustomEvent('sigap:planned-visit-changed'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -409,15 +419,25 @@ function RencanaKunjunganContent() {
                   </button>
                 </div>
 
-                <Link
-                  href={`/buku-tamu?rencana=${encodeURIComponent(
-                    createdPlan.kode_rencana
-                  )}`}
-                  className="sigap-btn-primary text-xs"
-                >
-                  <span>Lanjut Daftar Hadir (Saat Tiba)</span>
-                  <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/tiket?kode=${encodeURIComponent(
+                      createdPlan.kode_rencana
+                    )}`}
+                    className="sigap-btn-secondary text-xs"
+                  >
+                    <span>Pantau Status Rencana</span>
+                  </Link>
+                  <Link
+                    href={`/buku-tamu?rencana=${encodeURIComponent(
+                      createdPlan.kode_rencana
+                    )}`}
+                    className="sigap-btn-primary text-xs"
+                  >
+                    <span>Lanjut Daftar Hadir (Saat Tiba)</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </Link>
+                </div>
               </div>
             </div>
           </div>

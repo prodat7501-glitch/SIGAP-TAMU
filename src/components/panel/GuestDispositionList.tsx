@@ -23,8 +23,11 @@ import {
   updatePlannedVisitStatus,
 } from '@/lib/gas-api';
 import {
+  buildPlannedVisitWhatsAppUrl,
   formatDurationBetween,
   formatIndonesianDateTime,
+  formatPlanDateIndo,
+  formatPlanTimeWita,
   formatVisitCategory,
   formatWhatsAppLink,
   getDriveImageUrl,
@@ -47,66 +50,6 @@ interface GuestDispositionListProps {
   onRefresh: () => void;
 }
 
-function formatApprovedPlanDate(raw: string): string {
-  const s = String(raw || '').trim();
-  if (!s) return '—';
-  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-  if (ymd) {
-    return `${parseInt(ymd[3], 10)} ${months[parseInt(ymd[2], 10) - 1] || ymd[2]} ${ymd[1]}`;
-  }
-  const dt = new Date(s);
-  if (!Number.isNaN(dt.getTime())) {
-    try {
-      return new Intl.DateTimeFormat('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Asia/Makassar',
-      }).format(dt);
-    } catch {
-      return dt.toLocaleDateString('id-ID');
-    }
-  }
-  return s;
-}
-
-function formatApprovedPlanTime(raw: string): string {
-  const s = String(raw || '').trim();
-  if (!s) return '—';
-  const hm = s.match(/^(\d{1,2}):(\d{2})/);
-  if (hm) return `${hm[1].padStart(2, '0')}:${hm[2]}`;
-  const dt = new Date(s);
-  if (!Number.isNaN(dt.getTime())) {
-    try {
-      return new Intl.DateTimeFormat('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'Asia/Makassar',
-      })
-        .format(dt)
-        .replace('.', ':');
-    } catch {
-      return s;
-    }
-  }
-  return s;
-}
-
 const CUSTOM_REDIRECT_VALUE = 'LAINNYA';
 
 type StatusFilter = 'ALL' | VisitStatus;
@@ -124,6 +67,10 @@ export function GuestDispositionList({
   const [onlyLeader, setOnlyLeader] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [savingPlanCode, setSavingPlanCode] = useState<string | null>(null);
+  const [reschedulePlanCode, setReschedulePlanCode] = useState<string | null>(null);
+  const [reschedulePlanDate, setReschedulePlanDate] = useState<string>('');
+  const [reschedulePlanTime, setReschedulePlanTime] = useState<string>('');
+  const [reschedulePlanReason, setReschedulePlanReason] = useState<string>('');
 
   const [activeActionTicket, setActiveActionTicket] = useState<string | null>(null);
   const [actionMode, setActionMode] = useState<VisitStatus>('DISETUJUI_MASUK');
@@ -225,16 +172,49 @@ export function GuestDispositionList({
     });
   }, [approvedPlans, officials, onlyLeader, searchQuery, statusFilter]);
 
+  const openApprovedPlanReschedule = (kodeRencana: string) => {
+    setErrorMsg(null);
+    setReschedulePlanCode(kodeRencana);
+    setReschedulePlanDate('');
+    setReschedulePlanTime('');
+    setReschedulePlanReason('');
+    scrollToElement(`approved-reschedule-${kodeRencana}`, {
+      block: 'center',
+      focusInput: true,
+      flash: true,
+      delayMs: 60,
+    });
+  };
+
   const handleMarkPlanReschedule = async (kodeRencana: string) => {
     setSavingPlanCode(kodeRencana);
     setErrorMsg(null);
+    const parts: string[] = [];
+    if (reschedulePlanDate) {
+      const ds = formatPlanDateIndo(reschedulePlanDate);
+      parts.push(
+        reschedulePlanTime
+          ? `Usulan jadwal pengganti: ${ds}, Pukul ${reschedulePlanTime} WITA.`
+          : `Usulan tanggal pengganti: ${ds}.`
+      );
+    } else if (reschedulePlanTime) {
+      parts.push(`Usulan jam pengganti: Pukul ${reschedulePlanTime} WITA.`);
+    }
+    if (reschedulePlanReason.trim()) {
+      parts.push(reschedulePlanReason.trim());
+    }
+    const finalNote =
+      parts.join(' ') ||
+      'Mohon maaf, jadwal perlu disesuaikan ulang. Silakan ajukan jadwal pengganti melalui aplikasi SIGAP TAMU.';
+
     try {
       await updatePlannedVisitStatus({
         token,
         kode_rencana: kodeRencana,
         status_rencana: 'JADWAL_ULANG',
-        catatan_petugas: 'Mohon koordinasi ulang jadwal melalui sekretariat.',
+        catatan_petugas: finalNote,
       });
+      setReschedulePlanCode(null);
       onRefresh();
     } catch (err) {
       setErrorMsg(
@@ -435,12 +415,12 @@ export function GuestDispositionList({
                     <div className="text-right text-xs text-[#292524] space-y-0.5">
                       <p className="inline-flex items-center gap-1 font-bold text-[#7F1D1D]">
                         <Calendar className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        <span>{formatApprovedPlanDate(plan.tanggal_rencana)}</span>
+                        <span>{formatPlanDateIndo(plan.tanggal_rencana)}</span>
                       </p>
                       <p className="flex items-center justify-end gap-1 text-[#57534E]">
                         <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span>
-                          Pukul {formatApprovedPlanTime(plan.jam_rencana)} WITA
+                          Pukul {formatPlanTimeWita(plan.jam_rencana)} WITA
                         </span>
                       </p>
                     </div>
@@ -476,16 +456,21 @@ export function GuestDispositionList({
                     <div className="flex flex-wrap items-center gap-3 text-xs">
                       {plan.no_whatsapp && (
                         <a
-                          href={formatWhatsAppLink(plan.no_whatsapp)}
+                          href={buildPlannedVisitWhatsAppUrl(
+                            plan,
+                            typeof window !== 'undefined'
+                              ? window.location.origin
+                              : ''
+                          )}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-[#15803D] hover:underline"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0]"
                         >
                           <MessageCircle
                             className="w-3.5 h-3.5"
                             strokeWidth={1.75}
                           />
-                          <span>WhatsApp: {plan.no_whatsapp}</span>
+                          <span>Kirim Kabar WA ({plan.no_whatsapp})</span>
                         </a>
                       )}
                       {plan.catatan_petugas && (
@@ -512,7 +497,7 @@ export function GuestDispositionList({
                         type="button"
                         disabled={isSavingPlan}
                         onClick={() =>
-                          void handleMarkPlanReschedule(plan.kode_rencana)
+                          openApprovedPlanReschedule(plan.kode_rencana)
                         }
                         className="sigap-btn-secondary text-xs py-1.5 px-3"
                       >
@@ -524,6 +509,82 @@ export function GuestDispositionList({
                       </button>
                     </div>
                   </div>
+
+                  {reschedulePlanCode === plan.kode_rencana && (
+                    <div
+                      id={`approved-reschedule-${plan.kode_rencana}`}
+                      className="rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 p-3.5 space-y-2.5 scroll-mt-24"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#7F1D1D]">
+                          Alasan &amp; Usulan Penjadwalan Ulang
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setReschedulePlanCode(null)}
+                          className="text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="date"
+                          value={reschedulePlanDate}
+                          onChange={(e) =>
+                            setReschedulePlanDate(e.target.value)
+                          }
+                          className="sigap-input text-xs bg-white"
+                          aria-label="Usulan tanggal pengganti"
+                        />
+                        <input
+                          type="time"
+                          value={reschedulePlanTime}
+                          onChange={(e) =>
+                            setReschedulePlanTime(e.target.value)
+                          }
+                          className="sigap-input text-xs bg-white"
+                          aria-label="Usulan jam pengganti"
+                        />
+                      </div>
+
+                      <textarea
+                        rows={2}
+                        value={reschedulePlanReason}
+                        onChange={(e) =>
+                          setReschedulePlanReason(e.target.value)
+                        }
+                        placeholder="Tuliskan alasan dan usulan jadwal pengganti untuk tamu..."
+                        className="sigap-input text-xs bg-white"
+                      />
+
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setReschedulePlanCode(null)}
+                          className="sigap-btn-secondary text-xs py-1 px-3"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            isSavingPlan ||
+                            reschedulePlanReason.trim().length < 3
+                          }
+                          onClick={() =>
+                            void handleMarkPlanReschedule(plan.kode_rencana)
+                          }
+                          className="sigap-btn-primary text-xs py-1 px-3"
+                        >
+                          {isSavingPlan
+                            ? 'Menyimpan...'
+                            : 'Simpan Jadwal Ulang'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </article>
               );
             })}

@@ -981,6 +981,7 @@ function handleLookupPlannedVisit_(payload) {
         nik_atau_identitas: String(p.nik_atau_identitas || ''),
         asal_instansi: String(p.asal_instansi || ''),
         no_whatsapp: String(p.no_whatsapp || ''),
+        whatsapp_tersamarkan: maskSensitive_(p.no_whatsapp, 4, 3),
         tujuan_pejabat: String(p.tujuan_pejabat || ''),
         kategori_keperluan: String(p.kategori_keperluan || ''),
         maksud_tujuan: String(p.maksud_tujuan || ''),

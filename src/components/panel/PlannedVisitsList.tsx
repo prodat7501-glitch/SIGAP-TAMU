@@ -4,18 +4,23 @@ import { useState } from 'react';
 import {
   Building,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Forward,
   Loader2,
   MessageCircle,
+  Send,
   Users,
   X,
 } from 'lucide-react';
 import { updatePlannedVisitStatus } from '@/lib/gas-api';
 import {
+  buildPlannedVisitWhatsAppUrl,
+  formatPlanDateIndo,
+  formatPlanTimeWita,
   formatVisitCategory,
-  formatWhatsAppLink,
+  PLAN_STATUS_META,
 } from '@/lib/formatters';
 import { scrollToElement } from '@/lib/scroll-focus';
 import type {
@@ -33,106 +38,24 @@ interface PlannedVisitsListProps {
   onRefresh: () => void;
 }
 
-const PLAN_STATUS_META: Record<
-  PlannedVisitStatus,
-  { label: string; bg: string; text: string; border: string }
-> = {
-  TERJADWAL: {
-    label: 'Terjadwal',
-    bg: 'bg-[#FFFBEB]',
-    text: 'text-[#B45309]',
-    border: 'border-[#FDE68A]',
-  },
-  DISETUJUI: {
-    label: 'Jadwal Disetujui',
-    bg: 'bg-[#F0FDF4]',
-    text: 'text-[#15803D]',
-    border: 'border-[#BBF7D0]',
-  },
-  JADWAL_ULANG: {
-    label: 'Dijadwalkan Ulang',
-    bg: 'bg-[#FEF2F2]',
-    text: 'text-[#B91C1C]',
-    border: 'border-[#FECACA]',
-  },
-  HADIR: {
-    label: 'Sudah Hadir',
-    bg: 'bg-[#F5F5F4]',
-    text: 'text-[#44403C]',
-    border: 'border-[#D6D3D1]',
-  },
-  DIBATALKAN: {
-    label: 'Dibatalkan',
-    bg: 'bg-[#F5F5F4]',
-    text: 'text-[#78716C]',
-    border: 'border-[#E7E5E4]',
-  },
-};
-
 const CUSTOM_ROUTE_VALUE = 'LAINNYA';
 
-function formatPlanDate(raw: string): string {
-  const s = String(raw || '').trim();
-  if (!s) return '—';
-  const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-  if (ymdMatch) {
-    const [, y, m, d] = ymdMatch;
-    return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1] || m} ${y}`;
-  }
-  const dt = new Date(s);
-  if (!Number.isNaN(dt.getTime())) {
-    try {
-      return new Intl.DateTimeFormat('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Asia/Makassar',
-      }).format(dt);
-    } catch {
-      return dt.toLocaleDateString('id-ID');
-    }
-  }
-  return s;
-}
-
-function formatPlanTime(raw: string): string {
-  const s = String(raw || '').trim();
-  if (!s) return '—';
-  const hmMatch = s.match(/^(\d{1,2}):(\d{2})/);
-  if (hmMatch) {
-    return `${hmMatch[1].padStart(2, '0')}:${hmMatch[2]}`;
-  }
-  const dt = new Date(s);
-  if (!Number.isNaN(dt.getTime())) {
-    try {
-      return new Intl.DateTimeFormat('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'Asia/Makassar',
-      })
-        .format(dt)
-        .replace('.', ':');
-    } catch {
-      return s;
-    }
-  }
-  return s;
-}
+const TIME_SLOTS = [
+  '08:00',
+  '08:30',
+  '09:00',
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '11:30',
+  '13:00',
+  '13:30',
+  '14:00',
+  '14:30',
+  '15:00',
+  '15:30',
+];
 
 export function PlannedVisitsList({
   token,
@@ -144,13 +67,32 @@ export function PlannedVisitsList({
 }: PlannedVisitsListProps) {
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Form Arahkan Tujuan
   const [routingCode, setRoutingCode] = useState<string | null>(null);
   const [routeTarget, setRouteTarget] = useState<string>('');
   const [customRouteTarget, setCustomRouteTarget] = useState<string>('');
   const [routeNote, setRouteNote] = useState<string>('');
 
+  // Form Jadwalkan Ulang (Alasan & Usulan Jadwal Pengganti)
+  const [rescheduleCode, setRescheduleCode] = useState<string | null>(null);
+  const [proposedDate, setProposedDate] = useState<string>('');
+  const [proposedTime, setProposedTime] = useState<string>('');
+  const [rescheduleReason, setRescheduleReason] = useState<string>('');
+
+  // Banner siap kirim WA tepat setelah status disimpan
+  const [readyNotify, setReadyNotify] = useState<{
+    kode: string;
+    status: PlannedVisitStatus;
+    catatan: string;
+  } | null>(null);
+
+  const originUrl =
+    typeof window !== 'undefined' ? window.location.origin : '';
+
   const openRouteForm = (plan: FullPlannedVisitRecord) => {
     setErrorMsg(null);
+    setRescheduleCode(null);
     setRoutingCode(plan.kode_rencana);
     const guestTarget = String(plan.tujuan_pejabat || '').trim();
     const matchedOfficial = officials.find((o) =>
@@ -175,6 +117,21 @@ export function PlannedVisitsList({
     });
   };
 
+  const openRescheduleForm = (plan: FullPlannedVisitRecord) => {
+    setErrorMsg(null);
+    setRoutingCode(null);
+    setRescheduleCode(plan.kode_rencana);
+    setProposedDate('');
+    setProposedTime('');
+    setRescheduleReason('');
+    scrollToElement(`reschedule-form-${plan.kode_rencana}`, {
+      block: 'center',
+      focusInput: true,
+      flash: true,
+      delayMs: 60,
+    });
+  };
+
   const handleUpdate = async (
     kodeRencana: string,
     statusRencana: PlannedVisitStatus,
@@ -192,6 +149,14 @@ export function PlannedVisitsList({
         tujuan_pejabat: tujuanPejabat,
       });
       setRoutingCode(null);
+      setRescheduleCode(null);
+      if (statusRencana === 'DISETUJUI' || statusRencana === 'JADWAL_ULANG') {
+        setReadyNotify({
+          kode: kodeRencana,
+          status: statusRencana,
+          catatan,
+        });
+      }
       onRefresh();
       scrollToElement(`plan-card-${kodeRencana}`, {
         block: 'center',
@@ -207,6 +172,31 @@ export function PlannedVisitsList({
     } finally {
       setSavingCode(null);
     }
+  };
+
+  const handleConfirmReschedule = (plan: FullPlannedVisitRecord) => {
+    const parts: string[] = [];
+    if (proposedDate) {
+      const dateStr = formatPlanDateIndo(proposedDate);
+      parts.push(
+        proposedTime
+          ? `Usulan jadwal pengganti: ${dateStr}, Pukul ${proposedTime} WITA.`
+          : `Usulan tanggal pengganti: ${dateStr}.`
+      );
+    } else if (proposedTime) {
+      parts.push(`Usulan jam pengganti: Pukul ${proposedTime} WITA.`);
+    }
+
+    const reasonClean = rescheduleReason.trim();
+    if (reasonClean) {
+      parts.push(reasonClean);
+    }
+
+    const finalNote =
+      parts.join(' ') ||
+      'Mohon maaf, jadwal perlu disesuaikan ulang. Silakan ajukan jadwal pengganti atau hubungi sekretariat.';
+
+    void handleUpdate(plan.kode_rencana, 'JADWAL_ULANG', finalNote);
   };
 
   if (plans.length === 0) {
@@ -233,6 +223,19 @@ export function PlannedVisitsList({
       {plans.map((p) => {
         const meta = PLAN_STATUS_META[p.status_rencana] || PLAN_STATUS_META.TERJADWAL;
         const isSaving = savingCode === p.kode_rencana;
+        const showNotifyBanner =
+          readyNotify && readyNotify.kode === p.kode_rencana && p.no_whatsapp;
+
+        const waUrl = buildPlannedVisitWhatsAppUrl(
+          showNotifyBanner
+            ? {
+                ...p,
+                status_rencana: readyNotify.status,
+                catatan_petugas: readyNotify.catatan || p.catatan_petugas,
+              }
+            : p,
+          originUrl
+        );
 
         return (
           <article
@@ -247,7 +250,7 @@ export function PlannedVisitsList({
                     {p.kode_rencana}
                   </span>
                   <span
-                    className={`text-xs font-semibold px-2.5 py-0.5 rounded border ${meta.bg} ${meta.text} ${meta.border}`}
+                    className={`text-xs font-semibold px-2.5 py-0.5 rounded border ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
                   >
                     {meta.label}
                   </span>
@@ -263,11 +266,11 @@ export function PlannedVisitsList({
               <div className="text-right text-xs text-[#292524] space-y-0.5">
                 <p className="inline-flex items-center gap-1 font-bold text-[#7F1D1D]">
                   <Calendar className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>{formatPlanDate(p.tanggal_rencana)}</span>
+                  <span>{formatPlanDateIndo(p.tanggal_rencana)}</span>
                 </p>
                 <p className="flex items-center justify-end gap-1 text-[#57534E]">
                   <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>Pukul {formatPlanTime(p.jam_rencana)} WITA</span>
+                  <span>Pukul {formatPlanTimeWita(p.jam_rencana)} WITA</span>
                 </p>
               </div>
             </div>
@@ -291,23 +294,60 @@ export function PlannedVisitsList({
               {p.maksud_tujuan}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E7E5E4]">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                {p.no_whatsapp && (
+            {p.catatan_petugas && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs leading-relaxed ${
+                  p.status_rencana === 'JADWAL_ULANG'
+                    ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                }`}
+              >
+                <strong>Catatan:</strong> {p.catatan_petugas}
+              </div>
+            )}
+
+            {/* Banner Aksi Cepat Kirim Kabar WA Setelah Disetujui / Dijadwalkan Ulang */}
+            {showNotifyBanner && (
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs text-[#166534]">
+                <span className="font-medium">
+                  Status berhasil disimpan. Kirim pesan resmi otomatis ke WhatsApp{' '}
+                  <strong>{p.nama_tamu}</strong> agar tamu langsung mengetahuinya:
+                </span>
+                <div className="flex items-center gap-2">
                   <a
-                    href={formatWhatsAppLink(p.no_whatsapp)}
+                    href={waUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#15803D] hover:underline"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white font-semibold"
+                  >
+                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Kirim Kabar ke WA Tamu</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setReadyNotify(null)}
+                    className="text-[#166534]/70 hover:text-[#166534] cursor-pointer"
+                    aria-label="Tutup pengingat kirim WA"
+                  >
+                    <X className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E7E5E4]">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {p.no_whatsapp && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] transition-colors"
+                    title="Buka WhatsApp dengan draf pesan resmi KPU Kab. Gorontalo"
                   >
                     <MessageCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>WhatsApp: {p.no_whatsapp}</span>
+                    <span>Kirim Kabar WA ({p.no_whatsapp})</span>
                   </a>
-                )}
-                {p.catatan_petugas && (
-                  <span className="text-[#78716C]">
-                    Catatan: {p.catatan_petugas}
-                  </span>
                 )}
               </div>
 
@@ -357,21 +397,112 @@ export function PlannedVisitsList({
                   <button
                     type="button"
                     disabled={isSaving}
-                    onClick={() =>
-                      void handleUpdate(
-                        p.kode_rencana,
-                        'JADWAL_ULANG',
-                        'Mohon koordinasi ulang jadwal melalui sekretariat.'
-                      )
-                    }
+                    onClick={() => openRescheduleForm(p)}
                     className="sigap-btn-secondary text-xs py-1.5 px-3"
                   >
+                    <CalendarClock
+                      className="w-3.5 h-3.5 text-[#B45309]"
+                      strokeWidth={1.75}
+                    />
                     <span>Jadwalkan Ulang</span>
                   </button>
                 </div>
               )}
             </div>
 
+            {/* Form Inline: Alasan & Usulan Jadwal Pengganti */}
+            {rescheduleCode === p.kode_rencana && (
+              <div
+                id={`reschedule-form-${p.kode_rencana}`}
+                className="rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 p-4 space-y-3 scroll-mt-24"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[#7F1D1D]">
+                    Jadwalkan Ulang Kunjungan — {p.nama_tamu}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setRescheduleCode(null)}
+                    className="text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                    aria-label="Tutup form jadwalkan ulang"
+                  >
+                    <X className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#292524] block">
+                      Usulan Tanggal Pengganti{' '}
+                      <span className="text-[#78716C] font-normal">(Opsional)</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={proposedDate}
+                      onChange={(e) => setProposedDate(e.target.value)}
+                      className="sigap-input text-xs bg-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#292524] block">
+                      Usulan Jam Pengganti{' '}
+                      <span className="text-[#78716C] font-normal">(Opsional)</span>
+                    </label>
+                    <select
+                      value={proposedTime}
+                      onChange={(e) => setProposedTime(e.target.value)}
+                      className="sigap-input text-xs bg-white"
+                    >
+                      <option value="">-- Pilih Jam (Opsional) --</option>
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          Pukul {slot} WITA
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#292524] block">
+                    Alasan &amp; Pesan untuk Tamu <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={rescheduleReason}
+                    onChange={(e) => setRescheduleReason(e.target.value)}
+                    placeholder="Contoh: Pimpinan sedang melaksanakan rapat pleno. Mohon hadir pada jadwal pengganti yang diusulkan."
+                    className="sigap-input text-xs bg-white"
+                  />
+                  <p className="text-[11px] text-[#57534E]">
+                    Catatan ini langsung terlihat oleh tamu pada menu{' '}
+                    <strong>Cek Tiket</strong> (kode {p.kode_rencana}) dan otomatis
+                    masuk ke draf pesan WhatsApp.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRescheduleCode(null)}
+                    className="sigap-btn-secondary text-xs py-1.5 px-3"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSaving || rescheduleReason.trim().length < 3}
+                    onClick={() => handleConfirmReschedule(p)}
+                    className="sigap-btn-primary text-xs py-1.5 px-3.5"
+                  >
+                    {isSaving ? 'Menyimpan...' : 'Simpan Jadwal Ulang'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Form Inline: Arahkan Tujuan */}
             {routingCode === p.kode_rencana && canRouteAll && officials.length > 0 && (
               <div
                 id={`route-form-${p.kode_rencana}`}

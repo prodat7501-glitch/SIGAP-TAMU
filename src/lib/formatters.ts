@@ -1,6 +1,7 @@
 import type {
   InternalRole,
   LeaderPresenceStatus,
+  PlannedVisitStatus,
   VisitStatus,
 } from '@/types/sigap';
 
@@ -231,4 +232,189 @@ export function formatWhatsAppLink(phone?: string): string {
 
 export function normalizeWhatsAppInput(raw: string): string {
   return raw.replace(/[^0-9+\-\s]/g, '');
+}
+
+export const PLAN_STATUS_META: Record<
+  PlannedVisitStatus,
+  {
+    label: string;
+    description: string;
+    badgeBg: string;
+    badgeText: string;
+    badgeBorder: string;
+  }
+> = {
+  TERJADWAL: {
+    label: 'Menunggu Konfirmasi',
+    description:
+      'Permohonan rencana kunjungan Anda sudah diterima dan sedang menunggu konfirmasi dari pejabat tujuan atau sekretariat.',
+    badgeBg: 'bg-[#FFFBEB]',
+    badgeText: 'text-[#B45309]',
+    badgeBorder: 'border-[#FDE68A]',
+  },
+  DISETUJUI: {
+    label: 'Jadwal Disetujui',
+    description:
+      'Jadwal kunjungan Anda telah disetujui. Silakan hadir sesuai waktu yang ditentukan dan gunakan kode rencana ini saat mengisi Daftar Hadir di kantor.',
+    badgeBg: 'bg-[#F0FDF4]',
+    badgeText: 'text-[#15803D]',
+    badgeBorder: 'border-[#BBF7D0]',
+  },
+  JADWAL_ULANG: {
+    label: 'Dijadwalkan Ulang',
+    description:
+      'Mohon maaf, pejabat tujuan belum dapat menerima kunjungan pada waktu tersebut. Silakan periksa catatan di bawah ini untuk usulan jadwal pengganti.',
+    badgeBg: 'bg-[#FEF2F2]',
+    badgeText: 'text-[#B91C1C]',
+    badgeBorder: 'border-[#FECACA]',
+  },
+  HADIR: {
+    label: 'Sudah Hadir',
+    description:
+      'Kehadiran Anda telah tercatat pada Daftar Hadir Tamu di kantor.',
+    badgeBg: 'bg-[#F5F5F4]',
+    badgeText: 'text-[#44403C]',
+    badgeBorder: 'border-[#D6D3D1]',
+  },
+  DIBATALKAN: {
+    label: 'Dibatalkan',
+    description:
+      'Rencana kunjungan ini berstatus dibatalkan. Anda dapat mengajukan rencana kunjungan baru kapan saja.',
+    badgeBg: 'bg-[#F5F5F4]',
+    badgeText: 'text-[#78716C]',
+    badgeBorder: 'border-[#E7E5E4]',
+  },
+};
+
+export function formatPlanDateIndo(raw?: string | null): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  if (ymdMatch) {
+    const [, y, m, d] = ymdMatch;
+    return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1] || m} ${y}`;
+  }
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Makassar',
+      }).format(dt);
+    } catch {
+      return dt.toLocaleDateString('id-ID');
+    }
+  }
+  return s;
+}
+
+export function formatPlanTimeWita(raw?: string | null): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const hmMatch = s.match(/^(\d{1,2}):(\d{2})/);
+  if (hmMatch) {
+    return `${hmMatch[1].padStart(2, '0')}:${hmMatch[2]}`;
+  }
+  const dt = new Date(s);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Makassar',
+      })
+        .format(dt)
+        .replace('.', ':');
+    } catch {
+      return s;
+    }
+  }
+  return s;
+}
+
+export function maskPhoneDisplay(phone?: string): string {
+  const str = String(phone || '').trim();
+  if (!str) return '';
+  if (str.includes('*')) return str;
+  if (str.length <= 7) return `${str.slice(0, 2)}***`;
+  return `${str.slice(0, 4)}${'*'.repeat(Math.max(3, str.length - 7))}${str.slice(-3)}`;
+}
+
+export function buildPlannedVisitWhatsAppUrl(
+  plan: {
+    kode_rencana: string;
+    nama_tamu: string;
+    no_whatsapp?: string;
+    tujuan_pejabat: string;
+    tanggal_rencana: string;
+    jam_rencana: string;
+    status_rencana: PlannedVisitStatus;
+    catatan_petugas?: string;
+  },
+  originUrl?: string
+): string {
+  const baseUrl = formatWhatsAppLink(plan.no_whatsapp);
+  if (baseUrl === '#') return '#';
+
+  const tanggal = formatPlanDateIndo(plan.tanggal_rencana);
+  const jam = formatPlanTimeWita(plan.jam_rencana);
+  const statusUrl = originUrl
+    ? `${originUrl.replace(/\/$/, '')}/tiket?kode=${encodeURIComponent(plan.kode_rencana)}`
+    : '';
+  const catatan = String(plan.catatan_petugas || '').trim();
+
+  let lines: string[] = [];
+
+  if (plan.status_rencana === 'DISETUJUI') {
+    lines = [
+      `Yth. Bapak/Ibu *${plan.nama_tamu}*,`,
+      '',
+      `Permohonan Rencana Kunjungan Anda di *KPU Kabupaten Gorontalo* dengan kode *${plan.kode_rencana}* telah *DISETUJUI*.`,
+      `• Tujuan: ${plan.tujuan_pejabat}`,
+      `• Jadwal: ${tanggal}, Pukul ${jam} WITA`,
+      ...(catatan ? [`• Catatan: ${catatan}`] : []),
+      '',
+      `Mohon hadir sesuai waktu tersebut dan gunakan kode *${plan.kode_rencana}* pada menu Daftar Hadir saat tiba di kantor.`,
+      ...(statusUrl ? [`Pantau status kunjungan: ${statusUrl}`] : []),
+    ];
+  } else if (plan.status_rencana === 'JADWAL_ULANG') {
+    lines = [
+      `Yth. Bapak/Ibu *${plan.nama_tamu}*,`,
+      '',
+      `Terkait Rencana Kunjungan Anda di *KPU Kabupaten Gorontalo* (Kode: *${plan.kode_rencana}*, Tujuan: ${plan.tujuan_pejabat}, Jadwal semula: ${tanggal} pukul ${jam} WITA), mohon maaf kunjungan perlu *DIJADWALKAN ULANG*.`,
+      ...(catatan ? [`• Keterangan / Usulan Jadwal: ${catatan}`] : []),
+      '',
+      ...(statusUrl
+        ? [`Silakan cek detail status atau ajukan jadwal baru melalui: ${statusUrl}`]
+        : ['Silakan hubungi sekretariat atau ajukan jadwal pengganti melalui aplikasi SIGAP TAMU.']),
+      'Terima kasih atas pengertiannya.',
+    ];
+  } else {
+    lines = [
+      `Yth. Bapak/Ibu *${plan.nama_tamu}*,`,
+      '',
+      `Terkait Rencana Kunjungan Anda di *KPU Kabupaten Gorontalo* dengan kode *${plan.kode_rencana}* (Tujuan: ${plan.tujuan_pejabat}, Jadwal: ${tanggal} pukul ${jam} WITA).`,
+      ...(catatan ? [`• Catatan Petugas: ${catatan}`] : []),
+      ...(statusUrl ? ['', `Pantau status kunjungan: ${statusUrl}`] : []),
+    ];
+  }
+
+  return `${baseUrl}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
