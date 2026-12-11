@@ -11,6 +11,7 @@ import {
   FileText,
   MessageSquareText,
   Printer,
+  ShieldCheck,
   Ticket,
   User,
   Users,
@@ -262,8 +263,8 @@ export function DigitalVisitorPass({
               </div>
             </dl>
 
-            {/* Foto Verifikasi */}
-            {imgSrc && (
+            {/* Foto Verifikasi (Tampil penuh saat baru Check-In; di layar Cek Tiket publik diganti segel privasi) */}
+            {imgSrc ? (
               <div className="space-y-1.5">
                 <div className="w-full aspect-[4/3] md:aspect-[3/4] rounded-lg overflow-hidden border border-[#E7E5E4] bg-[#F5F5F4]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -281,6 +282,21 @@ export function DigitalVisitorPass({
                 <p className="text-[11px] text-center text-[#78716C]">
                   Foto Verifikasi ({Math.round((ticket.skor_deteksi_wajah || 0) * 100)}%)
                 </p>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[140px]">
+                <div className="w-11 h-11 rounded-full bg-[#15803D] text-white flex items-center justify-center shadow-xs">
+                  <ShieldCheck className="w-6 h-6" strokeWidth={1.75} />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[#15803D]">
+                    Swafoto Terverifikasi
+                  </p>
+                  <p className="text-[11px] text-[#166534] leading-snug">
+                    Skor wajah {Math.round((ticket.skor_deteksi_wajah || 0) * 100)}% •
+                    Disimpan aman khusus petugas internal.
+                  </p>
+                </div>
               </div>
             )}
           </div>

@@ -38,7 +38,12 @@ var CONFIG = {
     SURVEI_KEPUASAN: 'SURVEI_KEPUASAN'
   },
   MIN_FACE_SCORE: 0.80,
-  TOKEN_TTL_HOURS: 12
+  TOKEN_TTL_HOURS: 12,
+  MAX_SELFIE_BASE64_LEN: 520000,
+  MAX_OFFICIAL_BASE64_LEN: 950000,
+  LOGIN_MAX_FAILS: 5,
+  LOGIN_LOCK_SECONDS: 900,
+  PUBLIC_WRITE_MAX_PER_5MIN: 30
 };
 
 var HEADERS = {
@@ -170,6 +175,11 @@ var VALID_ROLES = [
 function setupAwal() {
   var dbReport = initDatabase();
   var driveReport = testDriveAccess_();
+  try {
+    CacheService.getScriptCache().put('SIGAP_DB_READY_V2', '1', 21600);
+  } catch (e) {
+    // Abaikan jika CacheService tidak tersedia
+  }
 
   var summary = {
     status: 'success',
@@ -180,6 +190,19 @@ function setupAwal() {
 
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
+}
+
+function ensureDatabaseReady_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    if (cache.get('SIGAP_DB_READY_V2') === '1') {
+      return;
+    }
+    initDatabase();
+    cache.put('SIGAP_DB_READY_V2', '1', 21600);
+  } catch (e) {
+    initDatabase();
+  }
 }
 
 function initDatabase() {
@@ -336,7 +359,7 @@ function testDriveAccess_() {
  */
 function doGet(e) {
   try {
-    initDatabase();
+    ensureDatabaseReady_();
     var params = (e && e.parameter) ? e.parameter : {};
     var action = String(params.action || 'ping').trim();
 
@@ -379,7 +402,7 @@ function doGet(e) {
 
 function doPost(e) {
   try {
-    initDatabase();
+    ensureDatabaseReady_();
 
     if (!e || !e.postData || !e.postData.contents) {
       return jsonError_('Data permintaan tidak ditemukan.');
@@ -758,9 +781,14 @@ function handleSubmitGuestCheckIn_(payload) {
   var generasiUsia = cleanText_(payload.generasi_usia, 60);
   var fotoBase64 = String(payload.foto_base64 || '').trim();
   var skorDeteksi = parseFloat(payload.skor_deteksi_wajah);
-  var kodeRencanaAsal = cleanText_(payload.kode_rencana, 30).toUpperCase();
-  var jenisKelamin = cleanText_(payload.jenis_kelamin, 30);
-  var generasiUsia = cleanText_(payload.generasi_usia, 60);
+  var kodeRencanaAsal = cleanText_(payload.kode_rencana, 40).toUpperCase();
+
+  enforceRateLimit_(
+    'SIGAP_RL_CHECKIN',
+    CONFIG.PUBLIC_WRITE_MAX_PER_5MIN,
+    300,
+    'Terlalu banyak pendaftaran masuk dalam waktu singkat. Mohon tunggu beberapa menit lalu coba kembali.'
+  );
 
   if (!namaTamu || namaTamu.length < 2) {
     throw new Error('Mohon lengkapi nama lengkap Anda.');
@@ -810,25 +838,25 @@ function handleSubmitGuestCheckIn_(payload) {
     // 3. Tulis baris baru ke DATA_TAMU
     var skorFormatted = Number(skorDeteksi.toFixed(4));
     var newRow = [
-      kodeTiket,               // A: kode_tiket
-      nowIso,                  // B: waktu_masuk
-      '',                      // C: waktu_keluar
-      namaTamu,                // D: nama_tamu
-      nikIdentitas,            // E: nik_atau_identitas
-      asalInstansi,            // F: asal_instansi
-      noWhatsapp,              // G: no_whatsapp
-      tujuanPejabat,           // H: tujuan_pejabat
-      kategoriKeperluan,       // I: kategori_keperluan
-      maksudTujuan,            // J: maksud_tujuan
-      jumlahRombongan,         // K: jumlah_rombongan
-      driveResult.url,         // L: url_foto_swafoto
-      driveResult.fileId,      // M: drive_file_id
-      skorFormatted,           // N: skor_deteksi_wajah
-      'MENUNGGU_KONFIRMASI',   // O: status_kunjungan
-      '',                      // P: catatan_pimpinan
-      '',                      // Q: rating_layanan
-      jenisKelamin,            // R: jenis_kelamin
-      generasiUsia             // S: generasi_usia
+      kodeTiket,                               // A: kode_tiket
+      nowIso,                                  // B: waktu_masuk
+      '',                                      // C: waktu_keluar
+      sanitizeSheetCell_(namaTamu),            // D: nama_tamu
+      sanitizeSheetCell_(nikIdentitas),        // E: nik_atau_identitas
+      sanitizeSheetCell_(asalInstansi),        // F: asal_instansi
+      "'" + noWhatsapp,                        // G: no_whatsapp
+      sanitizeSheetCell_(tujuanPejabat),       // H: tujuan_pejabat
+      sanitizeSheetCell_(kategoriKeperluan),   // I: kategori_keperluan
+      sanitizeSheetCell_(maksudTujuan),        // J: maksud_tujuan
+      jumlahRombongan,                         // K: jumlah_rombongan
+      driveResult.url,                         // L: url_foto_swafoto
+      driveResult.fileId,                      // M: drive_file_id
+      skorFormatted,                           // N: skor_deteksi_wajah
+      'MENUNGGU_KONFIRMASI',                   // O: status_kunjungan
+      '',                                      // P: catatan_pimpinan
+      '',                                      // Q: rating_layanan
+      sanitizeSheetCell_(jenisKelamin),        // R: jenis_kelamin
+      sanitizeSheetCell_(generasiUsia)         // S: generasi_usia
     ];
 
     sheet.appendRow(newRow);
@@ -911,6 +939,13 @@ function handleSubmitPlannedVisit_(payload) {
     throw new Error('Sistem sedang sibuk. Mohon coba sesaat lagi.');
   }
 
+  enforceRateLimit_(
+    'SIGAP_RL_PLAN',
+    CONFIG.PUBLIC_WRITE_MAX_PER_5MIN,
+    300,
+    'Terlalu banyak pengajuan rencana dalam waktu singkat. Mohon tunggu beberapa menit.'
+  );
+
   try {
     var now = new Date();
     var nowIso = now.toISOString();
@@ -924,20 +959,20 @@ function handleSubmitPlannedVisit_(payload) {
       "'" + tanggalRencana,
       "'" + jamRencana,
       jenisTamu,
-      namaTamu,
-      nikIdentitas,
-      asalInstansi,
-      alamat,
-      noWhatsapp,
-      email,
-      tujuanPejabat,
-      kategoriKeperluan,
-      maksudTujuan,
+      sanitizeSheetCell_(namaTamu),
+      sanitizeSheetCell_(nikIdentitas),
+      sanitizeSheetCell_(asalInstansi),
+      sanitizeSheetCell_(alamat),
+      "'" + noWhatsapp,
+      sanitizeSheetCell_(email),
+      sanitizeSheetCell_(tujuanPejabat),
+      sanitizeSheetCell_(kategoriKeperluan),
+      sanitizeSheetCell_(maksudTujuan),
       jumlahRombongan,
       'TERJADWAL',
       '',
-      jenisKelamin,
-      generasiUsia
+      sanitizeSheetCell_(jenisKelamin),
+      sanitizeSheetCell_(generasiUsia)
     ]);
     SpreadsheetApp.flush();
 
@@ -964,6 +999,7 @@ function handleSubmitPlannedVisit_(payload) {
 
 function handleLookupPlannedVisit_(payload) {
   var kode = String(payload.kode_rencana || '').trim().toUpperCase();
+  var verifWaDigits = String(payload.verifikasi_wa || '').replace(/[^0-9]/g, '');
   if (!kode) {
     throw new Error('Mohon masukkan kode rencana kunjungan Anda.');
   }
@@ -972,16 +1008,33 @@ function handleLookupPlannedVisit_(payload) {
   for (var i = 0; i < plans.length; i++) {
     if (String(plans[i].kode_rencana).trim().toUpperCase() === kode) {
       var p = plans[i];
+      var storedPhone = normalizeWhatsApp_(p.no_whatsapp);
+      var waVerified = false;
+      if (verifWaDigits.length >= 4 && storedPhone) {
+        if (
+          storedPhone === normalizeWhatsApp_(verifWaDigits) ||
+          storedPhone.slice(-4) === verifWaDigits.slice(-4)
+        ) {
+          waVerified = true;
+        }
+      }
+
+      if (verifWaDigits && !waVerified) {
+        throw new Error('4 digit terakhir Nomor WhatsApp tidak cocok dengan data rencana kunjungan ini.');
+      }
+
       return {
         kode_rencana: String(p.kode_rencana || ''),
         tanggal_rencana: String(p.tanggal_rencana || ''),
         jam_rencana: String(p.jam_rencana || ''),
         jenis_tamu: String(p.jenis_tamu || 'EKSTERNAL'),
         nama_tamu: String(p.nama_tamu || ''),
-        nik_atau_identitas: String(p.nik_atau_identitas || ''),
+        nik_atau_identitas: waVerified ? String(p.nik_atau_identitas || '') : '',
+        nik_tersamarkan: maskSensitive_(p.nik_atau_identitas, 4, 3),
         asal_instansi: String(p.asal_instansi || ''),
-        no_whatsapp: String(p.no_whatsapp || ''),
+        no_whatsapp: waVerified ? String(p.no_whatsapp || '') : '',
         whatsapp_tersamarkan: maskSensitive_(p.no_whatsapp, 4, 3),
+        wa_terverifikasi: waVerified,
         tujuan_pejabat: String(p.tujuan_pejabat || ''),
         kategori_keperluan: String(p.kategori_keperluan || ''),
         maksud_tujuan: String(p.maksud_tujuan || ''),
@@ -1075,6 +1128,13 @@ function handleSubmitSurvey_(payload) {
     throw new Error('Sistem sedang sibuk. Mohon ulangi beberapa saat lagi.');
   }
 
+  enforceRateLimit_(
+    'SIGAP_RL_SURVEY',
+    CONFIG.PUBLIC_WRITE_MAX_PER_5MIN,
+    300,
+    'Terlalu banyak pengiriman survei dalam waktu singkat. Mohon coba sesaat lagi.'
+  );
+
   try {
     var found = findGuestRowByTicket_(kodeTiket);
     if (!found) {
@@ -1085,6 +1145,21 @@ function handleSubmitSurvey_(payload) {
     var nowIso = now.toISOString();
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var surveySheet = ss.getSheetByName(CONFIG.SHEETS.SURVEI_KEPUASAN);
+
+    // Proteksi 1 tiket = maksimal 1 kali pengisian survei (mencegah duplikasi & manipulasi IKM)
+    if (surveySheet.getLastRow() >= 2) {
+      var existingTickets = surveySheet.getRange(2, 3, surveySheet.getLastRow() - 1, 1).getValues();
+      for (var et = 0; et < existingTickets.length; et++) {
+        if (String(existingTickets[et][0] || '').trim().toUpperCase() === kodeTiket) {
+          throw new Error(
+            'Survei kepuasan untuk tiket "' +
+              kodeTiket +
+              '" sudah pernah dikirim sebelumnya. Terima kasih atas partisipasi Anda.'
+          );
+        }
+      }
+    }
+
     var idSurvei = generateNextCode_(surveySheet, 'S', now);
 
     var guestGender = cleanText_(found.record.jenis_kelamin, 30);
@@ -1094,16 +1169,16 @@ function handleSubmitSurvey_(payload) {
       idSurvei,
       nowIso,
       kodeTiket,
-      found.record.nama_tamu,
-      found.record.tujuan_pejabat,
+      sanitizeSheetCell_(found.record.nama_tamu),
+      sanitizeSheetCell_(found.record.tujuan_pejabat),
       ratingUtama,
       clampScore_(skorKeramahan),
       clampScore_(skorKecepatan),
       clampScore_(skorKenyamanan),
       clampScore_(skorInformasi),
-      saranMasukan,
-      guestGender,
-      guestGen
+      sanitizeSheetCell_(saranMasukan),
+      sanitizeSheetCell_(guestGender),
+      sanitizeSheetCell_(guestGen)
     ]);
 
     // Sekaligus perbarui rating & tandai Check-Out selesai di DATA_TAMU
@@ -1348,6 +1423,10 @@ function handleCheckoutGuest_(payload) {
     var rowNum = found.rowNumber;
     var nowIso = new Date().toISOString();
 
+    if (String(found.record.status_kunjungan || '').toUpperCase() === 'SELESAI') {
+      return sanitizePublicTicket_(found.record);
+    }
+
     if (!found.record.waktu_keluar) {
       sheet.getRange(rowNum, 3).setValue(nowIso);
       found.record.waktu_keluar = nowIso;
@@ -1379,24 +1458,80 @@ function handleLoginInternal_(payload) {
     throw new Error('Mohon masukkan PIN akses internal Anda.');
   }
 
-  var hashedInput = sha256Hex_(pin);
-  var users = readSheetObjects_(CONFIG.SHEETS.USERS_INTERNAL);
-  var matched = null;
+  var cache = CacheService.getScriptCache();
+  var lockKey = 'SIGAP_LOGIN_LOCKED';
+  var failKey = 'SIGAP_LOGIN_FAILS';
+  if (cache.get(lockKey) === '1') {
+    throw new Error(
+      'Terlalu banyak percobaan PIN gagal. Demi keamanan, akses login dikunci sementara selama 15 menit.'
+    );
+  }
 
-  for (var i = 0; i < users.length; i++) {
-    var u = users[i];
-    var isActive = u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE';
+  var hashedInput = sha256Hex_(pin);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var userSheet = ss.getSheetByName(CONFIG.SHEETS.USERS_INTERNAL);
+  var rawRows = userSheet && userSheet.getLastRow() >= 2 ? userSheet.getDataRange().getValues() : [];
+  var matched = null;
+  var matchedRowNum = -1;
+  var matchedPlaintext = false;
+
+  for (var i = 1; i < rawRows.length; i++) {
+    var row = rawRows[i];
+    var isActive = row[4] === true || String(row[4]).toUpperCase() === 'TRUE';
     if (!isActive) continue;
 
-    var storedPin = String(u.pin_akses || '').trim();
-    if (storedPin === hashedInput || storedPin === pin) {
-      matched = u;
+    var storedPin = String(row[3] || '').trim();
+    if (constantTimeEquals_(storedPin, hashedInput)) {
+      matched = {
+        user_id: String(row[0] || '').trim().toUpperCase(),
+        nama_petugas: String(row[1] || '').trim(),
+        role: row[2],
+        pin_hash: storedPin,
+        id_pejabat: String(row[5] || '').trim().toUpperCase()
+      };
+      matchedRowNum = i + 1;
+      break;
+    }
+    if (storedPin && constantTimeEquals_(storedPin, pin)) {
+      matched = {
+        user_id: String(row[0] || '').trim().toUpperCase(),
+        nama_petugas: String(row[1] || '').trim(),
+        role: row[2],
+        pin_hash: hashedInput,
+        id_pejabat: String(row[5] || '').trim().toUpperCase()
+      };
+      matchedRowNum = i + 1;
+      matchedPlaintext = true;
       break;
     }
   }
 
   if (!matched) {
-    throw new Error('PIN akses tidak sesuai atau akun belum diaktifkan.');
+    var fails = parseInt(cache.get(failKey) || '0', 10) + 1;
+    if (fails >= CONFIG.LOGIN_MAX_FAILS) {
+      cache.put(lockKey, '1', CONFIG.LOGIN_LOCK_SECONDS);
+      cache.remove(failKey);
+      throw new Error(
+        'Terlalu banyak percobaan PIN salah (5 kali). Akses login dikunci sementara selama 15 menit.'
+      );
+    }
+    cache.put(failKey, String(fails), 300);
+    var sisa = CONFIG.LOGIN_MAX_FAILS - fails;
+    throw new Error(
+      'PIN akses tidak sesuai atau akun belum diaktifkan. Sisa percobaan: ' + sisa + '.'
+    );
+  }
+
+  // Login sukses: bersihkan hitungan gagal & migrasi otomatis PIN plaintext ke SHA-256
+  cache.remove(failKey);
+  if (matchedPlaintext && matchedRowNum >= 2) {
+    try {
+      userSheet.getRange(matchedRowNum, 4).setValue(hashedInput);
+      SpreadsheetApp.flush();
+      invalidateUsersCache_();
+    } catch (migErr) {
+      Logger.log('Peringatan migrasi hash PIN: ' + formatErrorMessage_(migErr));
+    }
   }
 
   var matchedRole = normalizeRole_(matched.role);
@@ -1407,22 +1542,28 @@ function handleLoginInternal_(payload) {
         '") pada sheet USERS_INTERNAL tidak valid. Gunakan salah satu: SUPER_ADMIN, RESEPSIONIS, SEKRETARIS, PIMPINAN, atau PEJABAT.'
     );
   }
-  var matchedOfficialId = String(matched.id_pejabat || '').trim().toUpperCase();
+  var matchedOfficialId = matched.id_pejabat;
   if (!matchedOfficialId && matchedRole === 'PIMPINAN') {
     matchedOfficialId = 'PIM-01';
   }
 
   var sessionUser = {
-    user_id: String(matched.user_id),
-    nama_petugas: String(matched.nama_petugas),
+    user_id: matched.user_id,
+    nama_petugas: matched.nama_petugas,
     role: matchedRole,
-    id_pejabat: matchedOfficialId
+    id_pejabat: matchedOfficialId,
+    pin_version: String(matched.pin_hash || '').slice(0, 12)
   };
 
   var token = createSessionToken_(sessionUser);
 
   return {
-    user: sessionUser,
+    user: {
+      user_id: sessionUser.user_id,
+      nama_petugas: sessionUser.nama_petugas,
+      role: sessionUser.role,
+      id_pejabat: sessionUser.id_pejabat
+    },
     token: token,
     expires_in_hours: CONFIG.TOKEN_TTL_HOURS
   };
@@ -1444,13 +1585,19 @@ function matchesOfficialTarget_(tujuanText, officialObj) {
   var offId = String(officialObj.id_pejabat || '').trim().toUpperCase();
   var offName = String(officialObj.nama_pejabat || '').trim().toLowerCase();
 
-  if (offId === 'PIM-01' && tujuan.indexOf('pimpinan instansi') !== -1) {
+  if (offId === 'PIM-01' && (tujuan === 'pimpinan instansi' || tujuan.indexOf('pimpinan instansi') === 0)) {
     return true;
   }
-  if (offName && offName.length >= 3 && tujuan.indexOf(offName) !== -1) {
+  if (!offName || offName.length < 4) return false;
+  if (
+    tujuan === offName ||
+    tujuan.indexOf(offName + ' (') === 0 ||
+    tujuan.indexOf(offName + ' —') === 0 ||
+    tujuan.indexOf(offName + ' -') === 0
+  ) {
     return true;
   }
-  return false;
+  return tujuan.indexOf(offName) !== -1;
 }
 
 function canUserAccessTarget_(currentUser, tujuanText, officials) {
@@ -1725,9 +1872,9 @@ function handleUpdateLeaderStatus_(payload, currentUser) {
       var rowNum = r + 1;
       sheet.getRange(rowNum, 4, 1, 4).setValues([[
         statusKehadiran,
-        keteranganPublik,
+        sanitizeSheetCell_(keteranganPublik),
         nowIso,
-        updatedBy
+        sanitizeSheetCell_(updatedBy)
       ]]);
 
       var currentTampil = isOfficialVisibleOnDashboard_(data[r][11]);
@@ -1791,7 +1938,7 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
     var rowNum = found.rowNumber;
 
     if (tujuanBaru) {
-      sheet.getRange(rowNum, 8).setValue(tujuanBaru);
+      sheet.getRange(rowNum, 8).setValue(sanitizeSheetCell_(tujuanBaru));
       found.record.tujuan_pejabat = tujuanBaru;
     }
 
@@ -1811,7 +1958,7 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
     }
 
     if (finalNote) {
-      sheet.getRange(rowNum, 16).setValue(finalNote);
+      sheet.getRange(rowNum, 16).setValue(sanitizeSheetCell_(finalNote));
       found.record.catatan_pimpinan = finalNote;
     } else if (payload.catatan_pimpinan !== undefined) {
       sheet.getRange(rowNum, 16).setValue('');
@@ -1868,7 +2015,7 @@ function handleUpdatePlannedVisitStatus_(payload, currentUser) {
       }
 
       if (tujuanBaru) {
-        sheet.getRange(r + 1, 12).setValue(tujuanBaru);
+        sheet.getRange(r + 1, 12).setValue(sanitizeSheetCell_(tujuanBaru));
       }
 
       var auditStamp = formatAuditStamp_(currentUser);
@@ -1886,7 +2033,7 @@ function handleUpdatePlannedVisitStatus_(payload, currentUser) {
         : actionPrefix + '.';
 
       sheet.getRange(r + 1, 16).setValue(statusRencana);
-      sheet.getRange(r + 1, 17).setValue(stampedNote);
+      sheet.getRange(r + 1, 17).setValue(sanitizeSheetCell_(stampedNote));
       SpreadsheetApp.flush();
       return {
         kode_rencana: kodeRencana,
@@ -1909,6 +2056,9 @@ function handleManageOfficial_(payload, currentUser) {
   var nipPejabat = cleanText_(payload.nip_pejabat, 40);
   var fungsiTupoksi = cleanText_(payload.fungsi_tupoksi, 500);
   var urlFotoManual = cleanText_(payload.url_foto_pejabat, 400);
+  if (urlFotoManual && !/^https:\/\//i.test(urlFotoManual)) {
+    throw new Error('URL foto pejabat manual wajib menggunakan protokol https:// yang aman.');
+  }
   var fotoBase64 = String(payload.foto_base64 || '').trim();
   var hapusFoto = payload.hapus_foto === true;
   var hasTampilParam = payload.tampil_dashboard !== undefined;
@@ -1979,14 +2129,14 @@ function handleManageOfficial_(payload, currentUser) {
 
         sheet.getRange(r + 1, 1, 1, 12).setValues([[
           idPejabat,
-          namaPejabat,
-          jabatan,
+          sanitizeSheetCell_(namaPejabat),
+          sanitizeSheetCell_(jabatan),
           finalStatus,
-          finalKet,
+          sanitizeSheetCell_(finalKet),
           nowIso,
-          updatedBy,
-          nipPejabat,
-          fungsiTupoksi,
+          sanitizeSheetCell_(updatedBy),
+          sanitizeSheetCell_(nipPejabat),
+          sanitizeSheetCell_(fungsiTupoksi),
           finalUrlFoto,
           finalDriveId,
           finalTampil
@@ -2016,14 +2166,14 @@ function handleManageOfficial_(payload, currentUser) {
 
   sheet.appendRow([
     targetId,
-    namaPejabat,
-    jabatan,
+    sanitizeSheetCell_(namaPejabat),
+    sanitizeSheetCell_(jabatan),
     statusKehadiran,
-    keteranganPublik,
+    sanitizeSheetCell_(keteranganPublik),
     nowIso,
-    updatedBy,
-    nipPejabat,
-    fungsiTupoksi,
+    sanitizeSheetCell_(updatedBy),
+    sanitizeSheetCell_(nipPejabat),
+    sanitizeSheetCell_(fungsiTupoksi),
     finalNewUrl,
     finalNewDriveId,
     finalNewTampil
@@ -2047,6 +2197,9 @@ function handleManageOfficial_(payload, currentUser) {
 }
 
 function saveOfficialPhotoToDrive_(fotoBase64, idPejabat, namaPejabat) {
+  if (fotoBase64.length > CONFIG.MAX_OFFICIAL_BASE64_LEN) {
+    throw new Error('Ukuran berkas foto pejabat terlalu besar. Mohon gunakan foto di bawah 650 KB.');
+  }
   var rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
   var folderName = 'SIGAP_TAMU_FOTO_PEJABAT';
   var existing = rootFolder.getFoldersByName(folderName);
@@ -2054,6 +2207,7 @@ function saveOfficialPhotoToDrive_(fotoBase64, idPejabat, namaPejabat) {
 
   var cleanedBase64 = fotoBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
   var bytes = Utilities.base64Decode(cleanedBase64);
+  validateImageBytes_(bytes, 'Foto pejabat harus berupa gambar JPG atau PNG yang valid.');
   var slug = String(namaPejabat || 'PEJABAT')
     .replace(/[^a-zA-Z0-9]/g, '_')
     .toUpperCase()
@@ -2159,13 +2313,14 @@ function handleManageInternalUser_(payload) {
         var nextPin = pinBaru ? sha256Hex_(pinBaru) : existingPin;
         sheet.getRange(r + 1, 1, 1, 6).setValues([[
           userId,
-          namaPetugas,
+          sanitizeSheetCell_(namaPetugas),
           role,
           nextPin,
           statusAktif,
           idPejabatTautan
         ]]);
         SpreadsheetApp.flush();
+        invalidateUsersCache_();
         return {
           user_id: userId,
           nama_petugas: namaPetugas,
@@ -2184,13 +2339,14 @@ function handleManageInternalUser_(payload) {
   var nextId = 'USR-' + String(data.length).padStart(2, '0');
   sheet.appendRow([
     nextId,
-    namaPetugas,
+    sanitizeSheetCell_(namaPetugas),
     role,
     sha256Hex_(pinBaru),
     statusAktif,
     idPejabatTautan
   ]);
   SpreadsheetApp.flush();
+  invalidateUsersCache_();
 
   return {
     user_id: nextId,
@@ -2265,11 +2421,22 @@ function handleChangeOwnPin_(payload, currentUser) {
 
     sheet.getRange(targetRowIndex, 4).setValue(newHash);
     SpreadsheetApp.flush();
+    invalidateUsersCache_();
+
+    // Terbitkan token baru agar sesi aktif pengguna tetap berjalan sementara sesi di perangkat lain dicabut
+    var refreshedToken = createSessionToken_({
+      user_id: targetUserId,
+      nama_petugas: currentUser.nama_petugas,
+      role: currentUser.role,
+      id_pejabat: currentUser.id_pejabat || '',
+      pin_version: newHash.slice(0, 12)
+    });
 
     return {
       user_id: targetUserId,
       nama_petugas: currentUser.nama_petugas,
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
+      token: refreshedToken
     };
   } finally {
     lock.releaseLock();
@@ -2304,8 +2471,12 @@ function getOrCreateMonthlyPhotoFolder_(dateObj) {
 }
 
 function saveSelfieToDrive_(fotoBase64, kodeTiket, namaTamu, dateObj) {
+  if (fotoBase64.length > CONFIG.MAX_SELFIE_BASE64_LEN) {
+    throw new Error('Ukuran foto swafoto melebihi batas maksimal. Mohon ulangi pengambilan foto.');
+  }
   var cleanedBase64 = fotoBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
   var bytes = Utilities.base64Decode(cleanedBase64);
+  validateImageBytes_(bytes, 'Berkas swafoto tidak valid. Pastikan foto diambil langsung melalui kamera.');
 
   var yyyymmdd = formatDatePart_(dateObj, 'yyyyMMdd');
   var hhmmss = formatDatePart_(dateObj, 'HHmmss');
@@ -2351,8 +2522,9 @@ function generateNextCode_(sheet, letterPrefix, dateObj) {
     for (var i = 0; i < codes.length; i++) {
       var code = String(codes[i][0] || '').trim().toUpperCase();
       if (code.indexOf(prefix) === 0) {
-        var seqStr = code.substring(prefix.length);
-        var seqNum = parseInt(seqStr, 10);
+        var rest = code.substring(prefix.length);
+        var seqPart = rest.split('-')[0];
+        var seqNum = parseInt(seqPart, 10);
         if (!isNaN(seqNum) && seqNum > maxSeq) {
           maxSeq = seqNum;
         }
@@ -2361,7 +2533,19 @@ function generateNextCode_(sheet, letterPrefix, dateObj) {
   }
 
   var nextSeq = String(maxSeq + 1).padStart(4, '0');
-  return prefix + nextSeq;
+  var suffix = generateRandomCodeSuffix_(4);
+  return prefix + nextSeq + '-' + suffix;
+}
+
+function generateRandomCodeSuffix_(length) {
+  var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var uuidHex = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  var out = '';
+  for (var i = 0; i < length; i++) {
+    var byteVal = parseInt(uuidHex.substr(i * 2, 2), 16);
+    out += alphabet.charAt(byteVal % alphabet.length);
+  }
+  return out;
 }
 
 /**
@@ -2453,8 +2637,9 @@ function sanitizePublicTicket_(record) {
     kategori_keperluan: record.kategori_keperluan,
     maksud_tujuan: record.maksud_tujuan,
     jumlah_rombongan: Number(record.jumlah_rombongan) || 1,
-    url_foto_swafoto: record.url_foto_swafoto,
-    drive_file_id: record.drive_file_id,
+    // Foto swafoto tidak diekspos pada endpoint publik guna mencegah scraping wajah (hanya tampil di Panel Internal & pratinjau lokal)
+    url_foto_swafoto: '',
+    drive_file_id: '',
     skor_deteksi_wajah: Number(record.skor_deteksi_wajah) || 0,
     status_kunjungan: record.status_kunjungan,
     catatan_pimpinan: record.catatan_pimpinan || '',
@@ -2571,6 +2756,48 @@ function formatDatePart_(dateObj, pattern) {
   return Utilities.formatDate(dateObj, CONFIG.TIMEZONE, pattern);
 }
 
+function sanitizeSheetCell_(value) {
+  var str = String(value === undefined || value === null ? '' : value);
+  if (!str) return '';
+  if (/^\s*[=+\-@\t\r]/.test(str)) {
+    return "'" + str;
+  }
+  return str;
+}
+
+function enforceRateLimit_(bucketKey, maxHits, windowSeconds, errorMessage) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var current = parseInt(cache.get(bucketKey) || '0', 10);
+    if (current >= maxHits) {
+      throw new Error(errorMessage || 'Terlalu banyak permintaan. Mohon coba kembali beberapa saat lagi.');
+    }
+    cache.put(bucketKey, String(current + 1), windowSeconds);
+  } catch (err) {
+    if (err && err.message && err.message === errorMessage) {
+      throw err;
+    }
+    if (err && err.message && err.message.indexOf('Terlalu banyak') !== -1) {
+      throw err;
+    }
+  }
+}
+
+function validateImageBytes_(bytes, errorMessage) {
+  if (!bytes || bytes.length < 100) {
+    throw new Error(errorMessage || 'Berkas gambar tidak valid.');
+  }
+  var b0 = (bytes[0] + 256) % 256;
+  var b1 = (bytes[1] + 256) % 256;
+  var b2 = (bytes[2] + 256) % 256;
+  var b3 = (bytes[3] + 256) % 256;
+  var isJpeg = b0 === 0xff && b1 === 0xd8 && b2 === 0xff;
+  var isPng = b0 === 0x89 && b1 === 0x50 && b2 === 0x4e && b3 === 0x47;
+  if (!isJpeg && !isPng) {
+    throw new Error(errorMessage || 'Format gambar harus berupa JPG atau PNG yang valid.');
+  }
+}
+
 function sha256Hex_(input) {
   var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input), Utilities.Charset.UTF_8);
   var hex = [];
@@ -2582,6 +2809,68 @@ function sha256Hex_(input) {
     hex.push(s);
   }
   return hex.join('');
+}
+
+function hmacSha256Hex_(message, secret) {
+  var raw = Utilities.computeHmacSha256Signature(String(message), String(secret), Utilities.Charset.UTF_8);
+  var hex = [];
+  for (var i = 0; i < raw.length; i++) {
+    var b = raw[i];
+    if (b < 0) b += 256;
+    var s = b.toString(16);
+    if (s.length === 1) s = '0' + s;
+    hex.push(s);
+  }
+  return hex.join('');
+}
+
+function constantTimeEquals_(a, b) {
+  var sa = String(a || '');
+  var sb = String(b || '');
+  if (sa.length !== sb.length) return false;
+  var diff = 0;
+  for (var i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function getCachedUsersInternal_() {
+  var cacheKey = 'SIGAP_USERS_CACHE_V1';
+  try {
+    var cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+  } catch (e) {
+    // Abaikan cache error
+  }
+
+  var users = readSheetObjects_(CONFIG.SHEETS.USERS_INTERNAL).map(function (u) {
+    return {
+      user_id: String(u.user_id || '').trim().toUpperCase(),
+      nama_petugas: String(u.nama_petugas || '').trim(),
+      role: normalizeRole_(u.role || 'RESEPSIONIS'),
+      pin_version: String(u.pin_akses || '').trim().slice(0, 12),
+      status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE',
+      id_pejabat: String(u.id_pejabat || '').trim().toUpperCase()
+    };
+  });
+
+  try {
+    CacheService.getScriptCache().put(cacheKey, JSON.stringify(users), 30);
+  } catch (e2) {
+    // Abaikan
+  }
+  return users;
+}
+
+function invalidateUsersCache_() {
+  try {
+    CacheService.getScriptCache().remove('SIGAP_USERS_CACHE_V1');
+  } catch (e) {
+    // Abaikan
+  }
 }
 
 function getOrCreateSessionSecret_() {
@@ -2601,10 +2890,11 @@ function createSessionToken_(userObj) {
     nama_petugas: userObj.nama_petugas,
     role: userObj.role,
     id_pejabat: userObj.id_pejabat || '',
+    pv: userObj.pin_version || '',
     exp: exp
   };
   var encoded = Utilities.base64EncodeWebSafe(JSON.stringify(payloadObj));
-  var sig = sha256Hex_(encoded + '.' + getOrCreateSessionSecret_());
+  var sig = hmacSha256Hex_(encoded, getOrCreateSessionSecret_());
   return encoded + '.' + sig;
 }
 
@@ -2617,9 +2907,10 @@ function requireAuth_(token, allowedRoles) {
   var parts = raw.split('.');
   var encoded = parts[0];
   var sig = parts[1];
-  var expectedSig = sha256Hex_(encoded + '.' + getOrCreateSessionSecret_());
+  var secret = getOrCreateSessionSecret_();
+  var expectedHmac = hmacSha256Hex_(encoded, secret);
 
-  if (sig !== expectedSig) {
+  if (!constantTimeEquals_(sig, expectedHmac)) {
     throw new Error('Tanda tangan sesi tidak valid. Silakan masuk kembali.');
   }
 
@@ -2630,16 +2921,39 @@ function requireAuth_(token, allowedRoles) {
     throw new Error('Sesi kerja Anda telah berakhir. Silakan masuk kembali menggunakan PIN.');
   }
 
-  var normalizedRole = normalizeRole_(session.role);
+  // Re-verifikasi status akun aktif, peran terbaru, dan versi PIN (revokasi instan bila PIN berubah / akun dinonaktifkan)
+  var liveUsers = getCachedUsersInternal_();
+  var liveUser = null;
+  var sessionUid = String(session.user_id || '').trim().toUpperCase();
+  for (var i = 0; i < liveUsers.length; i++) {
+    if (liveUsers[i].user_id === sessionUid) {
+      liveUser = liveUsers[i];
+      break;
+    }
+  }
+
+  if (!liveUser || !liveUser.status_aktif) {
+    throw new Error('Sesi Anda telah dicabut karena akun tidak aktif. Silakan hubungi Super Admin.');
+  }
+  if (session.pv && liveUser.pin_version && !constantTimeEquals_(session.pv, liveUser.pin_version)) {
+    throw new Error('PIN akun Anda telah diperbarui. Silakan masuk kembali menggunakan PIN baru.');
+  }
+
+  var normalizedRole = normalizeRole_(liveUser.role || session.role);
   if (allowedRoles && allowedRoles.indexOf(normalizedRole) === -1) {
     throw new Error('Akun Anda tidak memiliki kewenangan untuk tindakan ini.');
   }
 
+  var liveOfficialId = liveUser.id_pejabat || session.id_pejabat || '';
+  if (!liveOfficialId && normalizedRole === 'PIMPINAN') {
+    liveOfficialId = 'PIM-01';
+  }
+
   return {
-    user_id: session.user_id,
-    nama_petugas: session.nama_petugas,
+    user_id: liveUser.user_id,
+    nama_petugas: liveUser.nama_petugas || session.nama_petugas,
     role: normalizedRole,
-    id_pejabat: session.id_pejabat || ''
+    id_pejabat: liveOfficialId
   };
 }
 

@@ -81,6 +81,7 @@ function DaftarHadirContent() {
 
   // Auto-fill dari Rencana Kunjungan (opsional)
   const [planCodeInput, setPlanCodeInput] = useState(initialPlanCode);
+  const [planWaVerify, setPlanWaVerify] = useState('');
   const [loadedPlanCode, setLoadedPlanCode] = useState('');
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [planMessage, setPlanMessage] = useState<string | null>(null);
@@ -130,14 +131,14 @@ function DaftarHadirContent() {
       });
   }, []);
 
-  const handleLoadPlan = async (codeToLookup: string) => {
+  const handleLoadPlan = async (codeToLookup: string, verifWa?: string) => {
     const cleaned = codeToLookup.trim().toUpperCase();
     if (!cleaned) return;
     setLoadingPlan(true);
     setPlanMessage(null);
     setError(null);
     try {
-      const res = await lookupPlannedVisit(cleaned);
+      const res = await lookupPlannedVisit(cleaned, verifWa);
       const p = res.data;
       setLoadedPlanCode(String(p.kode_rencana || cleaned));
       setJenisTamu(
@@ -192,8 +193,11 @@ function DaftarHadirContent() {
         setMaksudLainnya(incomingCat);
       }
       setMaksudTujuan(String(p.maksud_tujuan ?? '').trim());
+      const waMissing = !p.no_whatsapp || String(p.no_whatsapp).trim() === '';
       setPlanMessage(
-        `Data dari rencana kunjungan ${String(p.kode_rencana || cleaned)} telah diisi otomatis. Silakan periksa lalu klik Selanjutnya.`
+        waMissing
+          ? `Data dari rencana kunjungan ${String(p.kode_rencana || cleaned)} telah dimuat. Demi privasi, masukkan 4 digit terakhir WA di atas atau ketik Nomor WhatsApp Anda di bawah.`
+          : `Data dari rencana kunjungan ${String(p.kode_rencana || cleaned)} telah diisi otomatis. Silakan periksa lalu klik Selanjutnya.`
       );
     } catch (err) {
       setPlanMessage(null);
@@ -354,7 +358,7 @@ function DaftarHadirContent() {
 
       if (typeof window !== 'undefined') {
         try {
-          window.localStorage.setItem(
+          window.sessionStorage.setItem(
             LAST_TICKET_STORAGE_KEY,
             response.data.kode_tiket
           );
@@ -441,18 +445,30 @@ function DaftarHadirContent() {
                       Sudah mengisi Rencana Kunjungan sebelumnya? (Opsional)
                     </span>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px_auto] gap-2">
                     <input
                       type="text"
                       value={planCodeInput}
                       onChange={(e) => setPlanCodeInput(e.target.value.toUpperCase())}
-                      placeholder="Masukkan kode rencana, contoh: R-261209-0001"
-                      className="sigap-input text-xs uppercase flex-1"
+                      placeholder="Kode rencana, contoh: R-261211-0001-K7P4"
+                      className="sigap-input text-xs uppercase"
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={planWaVerify}
+                      onChange={(e) =>
+                        setPlanWaVerify(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))
+                      }
+                      placeholder="4 digit akhir WA"
+                      title="Masukkan 4 digit terakhir nomor WhatsApp saat pengajuan untuk mengisi WA & NIK otomatis"
+                      className="sigap-input text-xs"
                     />
                     <button
                       type="button"
                       disabled={loadingPlan || !planCodeInput.trim()}
-                      onClick={() => void handleLoadPlan(planCodeInput)}
+                      onClick={() => void handleLoadPlan(planCodeInput, planWaVerify)}
                       className="sigap-btn-secondary text-xs shrink-0"
                     >
                       {loadingPlan ? (

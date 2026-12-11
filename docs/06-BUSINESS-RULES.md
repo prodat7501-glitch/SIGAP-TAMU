@@ -34,17 +34,23 @@ Isolasi data **WAJIB** ditegakkan di sisi server (`Code.gs`), bukan hanya disemb
 4. **Super Admin (`SUPER_ADMIN`):**
    - Memiliki seluruh wewenang Front Office ditambah otoritas tunggal untuk mengelola master pejabat (`manageOfficial`) dan master akun internal (`getUsersInternal`, `manageInternalUser`).
 
-## 4. Keamanan PIN, Privasi Data & Stabilitas Transaksi
-1. **Manajemen PIN & Perlindungan Akun Super Admin:**
-   - PIN minimal 6 karakter (maksimal 24 karakter, tanpa spasi) dan disimpan sebagai hash **SHA-256**.
+## 4. Keamanan PIN, Privasi Data, Anti-Injeksi & Stabilitas Transaksi
+1. **Manajemen PIN, Anti Brute-Force & Revokasi Sesi Instan:**
+   - PIN minimal 6 karakter (maksimal 24 karakter, tanpa spasi) dan disimpan sebagai hash **SHA-256** (PIN plaintext manual di Spreadsheet otomatis dimigrasi menjadi hash SHA-256 pada login pertama yang berhasil).
+   - **Anti Brute-Force Login:** Maksimal 5 kali percobaan PIN gagal dalam 5 menit; jika terlampaui, login dikunci sementara selama 15 menit menggunakan `CacheService`.
    - **Keunikan PIN:** Satu PIN tidak boleh digunakan oleh lebih dari satu akun (dicek baik saat `manageInternalUser` oleh Super Admin maupun `changeOwnPin` oleh user).
-   - **Ubah PIN Mandiri (`changeOwnPin`):** Setiap user yang login dapat mengubah PIN-nya sendiri dengan memverifikasi **PIN Lama** terlebih dahulu. Super Admin tetap dapat melakukan reset PIN jika user lupa.
-   - **Normalisasi Role & Proteksi Lockout Super Admin:** Server otomatis menormalisasi penulisan role (spasi/tanda hubung menjadi underscore, misalnya `SUPER ADMIN` -> `SUPER_ADMIN`) dan mencegah pengubahan/penonaktifan akun `SUPER_ADMIN` aktif terakhir agar sistem tidak pernah terkunci.
-2. **Privasi Publik & Anonimitas Survei (UU PDP):**
-   - Nomor WhatsApp dan NIK/Identitas tamu tidak pernah ditampilkan utuh di halaman publik (`/`, `/tiket`, `/survei`); hanya tampil di Panel Internal sesuai cakupan akses akun.
-   - **Privasi Saran & Masukan Survei:** Di halaman publik (`/survei`), saran & masukan pengunjung selalu ditampilkan **100% anonim** tanpa nama, nomor WA, maupun kode tiket. Di Panel Internal (`/panel` → Tab **Analitik & Laporan**), nama tamu & kode tiket responden survei **hanya ditampilkan untuk `SUPER_ADMIN`** (disaring langsung di server `Code.gs`); untuk peran internal lainnya (`RESEPSIONIS`, `SEKRETARIS`, `PIMPINAN`, `PEJABAT`), responden disamarkan menjadi **`Responden Anonim`**.
-3. **Konkurensi & Konsistensi Tipe Data:**
-   - GAS menggunakan `LockService.getScriptLock()` saat menerbitkan `kode_tiket`, `kode_rencana`, `id_survei`, dan saat memperbarui PIN agar bebas bentrok data.
-   - Nomor WhatsApp dan NIK selalu dikonversi ke `String(...)` di backend maupun frontend agar tidak bermasalah oleh konversi tipe angka otomatis Google Sheets.
-4. **Silent Background Refresh:**
-   - Pembaruan data otomatis di Dashboard publik berjalan senyap di latar belakang setiap **2 menit** tanpa memicu ulang animasi loading penuh yang mengganggu pandangan pengguna.
+   - **Token HMAC-SHA256 & Revokasi Sesi:** Token ditandatangani dengan `Utilities.computeHmacSha256Signature` + perbandingan *constant-time*, serta diverifikasi ulang terhadap `USERS_INTERNAL` (status aktif & versi PIN) sehingga penonaktifan akun atau perubahan PIN langsung mencabut seluruh sesi lama seketika.
+   - **Normalisasi Role & Proteksi Lockout Super Admin:** Server otomatis menormalisasi penulisan role (spasi/tanda hubung menjadi underscore) dan mencegah pengubahan/penonaktifan akun `SUPER_ADMIN` aktif terakhir agar sistem tidak pernah terkunci.
+2. **Privasi Publik, Anti-Enumerasi & Kiosk Safety (UU PDP):**
+   - **Kode Unik Non-Sekuensial:** Seluruh kode `T-...`, `R-...`, dan `S-...` menggunakan sufiks acak 4 karakter (`T-YYMMDD-XXXX-RRRR`) untuk mencegah enumerasi IDOR.
+   - **Perlindungan WA, NIK & Swafoto Publik:** Nomor WA dan NIK mentah tidak pernah ditampilkan di halaman publik (`/`, `/tiket`, `/survei`); pada `lookupPlannedVisit`, WA & NIK mentah hanya dibuka jika tamu memverifikasi **4 digit terakhir WA**. URL foto swafoto Drive tidak diekspos pada endpoint publik `getTicketStatus` (hanya tampil segel *Swafoto Terverifikasi*, sementara foto penuh hanya tampil di Panel Internal terautentikasi).
+   - **Keamanan Perangkat Lobi Bersama (Kiosk):** Kode tiket/rencana terakhir disimpan di `sessionStorage` (bukan `localStorage` permanen) dan halaman `/tiket` menyediakan tombol **Bersihkan** untuk mengosongkan layar seketika.
+   - **Privasi Saran & Masukan Survei:** Di halaman publik (`/survei`), saran & masukan pengunjung selalu ditampilkan **100% anonim** tanpa nama, nomor WA, maupun kode tiket. Di Panel Internal (`/panel` → Tab **Laporan & Survei**), nama tamu & kode tiket responden survei **hanya ditampilkan untuk `SUPER_ADMIN`** (disaring langsung di server `Code.gs`); untuk peran internal lainnya (`RESEPSIONIS`, `SEKRETARIS`, `PIMPINAN`, `PEJABAT`), responden disamarkan menjadi **`Responden Anonim`**.
+3. **Anti Formula Injection, Validasi Upload & Rate Limiting:**
+   - **Sanitasi Formula Sheets & CSV:** Seluruh input teks yang ditulis ke Google Sheets (`sanitizeSheetCell_`) maupun ekspor CSV (`escapeCsv`) otomatis menetralisir karakter awal `=`, `+`, `-`, `@`, `\t`, dan `\r` dengan prefiks kutip tunggal (`'`).
+   - **Validasi Berkas Gambar & URL:** Server membatasi ukuran Base64 (maks. ~520 KB swafoto, ~950 KB potret pejabat), memverifikasi *magic bytes* JPG/PNG asli, dan mewajibkan protokol `https://` untuk URL foto manual.
+   - **Proteksi 1 Tiket = 1 Survei & Rate Limit Publik:** `handleSubmitSurvey_` menolak keras pengisian survei ganda untuk `kode_tiket` yang sama; endpoint tulis publik dilindungi rate limit 30 kiriman per 5 menit.
+   - **HTTP Security Headers:** `next.config.ts` menerapkan `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`), `HSTS`, dan `Content-Security-Policy`.
+4. **Konkurensi & Silent Background Refresh:**
+   - GAS menggunakan `LockService.getScriptLock()` saat menerbitkan kode unik dan memperbarui PIN, serta men-cache inisialisasi database (`ensureDatabaseReady_`) agar respons tetap cepat.
+   - Pembaruan data otomatis di Dashboard publik berjalan senyap di latar belakang setiap **2 menit** tanpa memicu ulang animasi loading penuh.

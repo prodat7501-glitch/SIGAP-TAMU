@@ -101,10 +101,12 @@ export async function submitPlannedVisit(
 }
 
 export async function lookupPlannedVisit(
-  kodeRencana: string
+  kodeRencana: string,
+  verifikasiWa?: string
 ): Promise<GasEnvelope<PlannedVisitPublicRecord>> {
   return postGasAction<PlannedVisitPublicRecord>('lookupPlannedVisit', {
     kode_rencana: kodeRencana.trim().toUpperCase(),
+    verifikasi_wa: verifikasiWa ? verifikasiWa.trim() : undefined,
   });
 }
 
@@ -230,6 +232,13 @@ export async function changeOwnPin(params: {
   pin_lama: string;
   pin_baru: string;
   konfirmasi_pin?: string;
-}): Promise<GasEnvelope<{ user_id: string; nama_petugas: string; updated_at: string }>> {
+}): Promise<
+  GasEnvelope<{
+    user_id: string;
+    nama_petugas: string;
+    updated_at: string;
+    token?: string;
+  }>
+> {
   return postGasAction('changeOwnPin', params);
 }

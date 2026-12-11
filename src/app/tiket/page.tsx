@@ -75,7 +75,7 @@ function TicketLookupContent() {
         });
         if (typeof window !== 'undefined') {
           try {
-            window.localStorage.setItem(
+            window.sessionStorage.setItem(
               LAST_TICKET_STORAGE_KEY,
               res.data.kode_rencana
             );
@@ -94,7 +94,7 @@ function TicketLookupContent() {
         });
         if (typeof window !== 'undefined') {
           try {
-            window.localStorage.setItem(
+            window.sessionStorage.setItem(
               LAST_TICKET_STORAGE_KEY,
               res.data.kode_tiket
             );
@@ -124,7 +124,13 @@ function TicketLookupContent() {
     }
 
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem(LAST_TICKET_STORAGE_KEY);
+      try {
+        // Hapus sisa penyimpanan lama di localStorage demi keamanan perangkat lobi bersama
+        window.localStorage.removeItem(LAST_TICKET_STORAGE_KEY);
+      } catch {
+        // Abaikan
+      }
+      const saved = window.sessionStorage.getItem(LAST_TICKET_STORAGE_KEY);
       if (saved) {
         setKodeInput(saved);
         void lookupCode(saved);
@@ -135,6 +141,21 @@ function TicketLookupContent() {
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
     void lookupCode(kodeInput);
+  };
+
+  const handleClearScreen = () => {
+    setTicket(null);
+    setPlannedVisit(null);
+    setKodeInput('');
+    setError(null);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem(LAST_TICKET_STORAGE_KEY);
+        window.localStorage.removeItem(LAST_TICKET_STORAGE_KEY);
+      } catch {
+        // Abaikan
+      }
+    }
   };
 
   const handleGoToSurvey = () => {
@@ -208,19 +229,29 @@ function TicketLookupContent() {
             </button>
 
             {activeCode && (
-              <button
-                type="button"
-                onClick={() => void lookupCode(activeCode)}
-                disabled={loading}
-                className="sigap-btn-secondary text-sm"
-                title="Muat ulang status terbaru"
-              >
-                <RefreshCw
-                  className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`}
-                  strokeWidth={1.75}
-                />
-                <span className="hidden sm:inline">Muat Ulang</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void lookupCode(activeCode)}
+                  disabled={loading}
+                  className="sigap-btn-secondary text-sm"
+                  title="Muat ulang status terbaru"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`}
+                    strokeWidth={1.75}
+                  />
+                  <span className="hidden sm:inline">Muat Ulang</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearScreen}
+                  className="sigap-btn-secondary text-xs"
+                  title="Bersihkan tampilan tiket dari perangkat ini"
+                >
+                  <span>Bersihkan</span>
+                </button>
+              </>
             )}
           </div>
         </form>

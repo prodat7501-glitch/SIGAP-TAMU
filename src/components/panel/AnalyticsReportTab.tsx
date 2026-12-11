@@ -99,8 +99,11 @@ export function AnalyticsReportTab({
     ];
 
     const escapeCsv = (val: unknown) => {
-      const str = String(val ?? '').replace(/"/g, '""');
-      return `"${str}"`;
+      let str = String(val ?? '');
+      if (/^\s*[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
     };
 
     const rows = guests.map((g) =>
@@ -166,8 +169,11 @@ export function AnalyticsReportTab({
         ];
 
     const escapeCsv = (val: unknown) => {
-      const str = String(val ?? '').replace(/"/g, '""');
-      return `"${str}"`;
+      let str = String(val ?? '');
+      if (/^\s*[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
     };
 
     const rows = surveys.map((s) => {

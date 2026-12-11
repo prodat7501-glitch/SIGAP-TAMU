@@ -165,7 +165,7 @@ export function GuestbookForm({
 
       if (typeof window !== 'undefined') {
         try {
-          window.localStorage.setItem(
+          window.sessionStorage.setItem(
             LAST_TICKET_STORAGE_KEY,
             response.data.kode_tiket
           );

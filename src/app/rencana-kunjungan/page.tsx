@@ -267,7 +267,7 @@ function RencanaKunjunganContent() {
       setCreatedPlan(res.data);
       if (typeof window !== 'undefined' && res.data?.kode_rencana) {
         try {
-          window.localStorage.setItem(
+          window.sessionStorage.setItem(
             'sigap_tamu_last_ticket',
             res.data.kode_rencana
           );

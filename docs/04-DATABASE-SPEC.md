@@ -34,7 +34,7 @@ Spreadsheet terhubung otomatis dengan Google Apps Script (`SpreadsheetApp.getAct
 ### Sheet 2: `DATA_TAMU` (Log Utama Daftar Hadir Kunjungan)
 | Kolom | Nama Field | Tipe Data | Keterangan |
 |---|---|---|---|
-| A | `kode_tiket` | String | Unique ID format `T-YYMMDD-XXXX` (contoh: `T-261209-0014`) |
+| A | `kode_tiket` | String | Unique ID berformat `T-YYMMDD-XXXX-RRRR` dengan sufiks acak 4 karakter non-sekuensial (contoh: `T-261211-0001-K7P4`) |
 | B | `waktu_masuk` | ISO Timestamp | Waktu check-in tamu |
 | C | `waktu_keluar` | ISO Timestamp | Waktu check-out (terisi saat Check-Out manual atau submit Survei) |
 | D | `nama_tamu` | String | Nama lengkap pengunjung |
@@ -67,7 +67,7 @@ Spreadsheet terhubung otomatis dengan Google Apps Script (`SpreadsheetApp.getAct
 ### Sheet 4: `RENCANA_KUNJUNGAN` (Jadwal Kunjungan Pra-Kedatangan)
 | Kolom | Nama Field | Tipe Data | Keterangan |
 |---|---|---|---|
-| A | `kode_rencana` | String | Unique ID format `R-YYMMDD-XXXX` |
+| A | `kode_rencana` | String | Unique ID berformat `R-YYMMDD-XXXX-RRRR` dengan sufiks acak 4 karakter non-sekuensial (contoh: `R-261211-0001-M9X2`) |
 | B | `waktu_dibuat` | ISO Timestamp | Waktu pengajuan jadwal |
 | C | `tanggal_rencana` | String (`YYYY-MM-DD`) | Tanggal rencana kedatangan |
 | D | `jam_rencana` | String (`HH:mm`) | Perkiraan jam kedatangan |
@@ -90,7 +90,7 @@ Spreadsheet terhubung otomatis dengan Google Apps Script (`SpreadsheetApp.getAct
 ### Sheet 5: `SURVEI_KEPUASAN` (Data Responden & Unsur IKM)
 | Kolom | Nama Field | Tipe Data | Keterangan |
 |---|---|---|---|
-| A | `id_survei` | String | Unique ID format `SRV-YYMMDD-XXXX` |
+| A | `id_survei` | String | Unique ID berformat `S-YYMMDD-XXXX-RRRR` dengan sufiks acak 4 karakter non-sekuensial |
 | B | `waktu_survei` | ISO Timestamp | Waktu pengisian survei |
 | C | `kode_tiket` | String | Referensi ke `DATA_TAMU.kode_tiket` (1 tiket hanya dapat mengisi survei 1 kali) |
 | D | `nama_tamu` | String | Nama pengunjung |

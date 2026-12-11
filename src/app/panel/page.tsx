@@ -612,6 +612,21 @@ export default function InternalPanelPage() {
           token={session.token}
           userName={session.user.nama_petugas}
           userId={session.user.user_id}
+          onTokenRefreshed={(newToken) => {
+            const nextSession: StoredSession = {
+              ...session,
+              token: newToken,
+            };
+            setSession(nextSession);
+            try {
+              window.sessionStorage.setItem(
+                SESSION_STORAGE_KEY,
+                JSON.stringify(nextSession)
+              );
+            } catch {
+              // Abaikan
+            }
+          }}
           onClose={() => setShowChangePinModal(false)}
         />
       )}

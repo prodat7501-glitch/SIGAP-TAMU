@@ -16,6 +16,7 @@ interface ChangePinModalProps {
   token: string;
   userName: string;
   userId: string;
+  onTokenRefreshed?: (newToken: string) => void;
   onClose: () => void;
 }
 
@@ -23,6 +24,7 @@ export function ChangePinModal({
   token,
   userName,
   userId,
+  onTokenRefreshed,
   onClose,
 }: ChangePinModalProps) {
   const [pinLama, setPinLama] = useState('');
@@ -68,6 +70,9 @@ export function ChangePinModal({
         pin_baru: newClean,
         konfirmasi_pin: confirmClean,
       });
+      if (res.data?.token && onTokenRefreshed) {
+        onTokenRefreshed(res.data.token);
+      }
       setSuccessMsg(
         res.message ||
           'PIN akses Anda berhasil diperbarui. Gunakan PIN baru saat masuk berikutnya.'

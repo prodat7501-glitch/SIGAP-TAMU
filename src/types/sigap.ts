@@ -137,9 +137,11 @@ export interface PlannedVisitPublicRecord {
   jenis_tamu: GuestType;
   nama_tamu: string;
   nik_atau_identitas?: string;
+  nik_tersamarkan?: string;
   asal_instansi: string;
   whatsapp_tersamarkan?: string;
   no_whatsapp?: string;
+  wa_terverifikasi?: boolean;
   tujuan_pejabat: string;
   kategori_keperluan: VisitCategory;
   maksud_tujuan: string;

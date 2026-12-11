@@ -7,6 +7,7 @@
 - **Icons:** `lucide-react` (`strokeWidth={1.75}`).
 - **Aset Resmi:** `public/logo-kpu.png` (digunakan untuk Kop Top-Header dan favicon di `src/app/layout.tsx`).
 - **Repository GitHub:** `https://github.com/prodat7501-glitch/SIGAP-TAMU.git` (branch `main`, terhubung auto-deploy ke Vercel).
+- **Keamanan HTTP (`next.config.ts`):** Menerapkan header `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`), `Strict-Transport-Security`, dan `Content-Security-Policy`.
 - **Environment Variable (`.env.local` & Vercel Project Settings):**
   - `NEXT_PUBLIC_GAS_API_URL=https://script.google.com/macros/s/AKfycbzdBKLCxgidgRLoKqDMWOv3-PK5SQm6Es8BGIghmfOYCiMjEuvfeKS2extjEebNEVuh6Q/exec`
 
