@@ -49,7 +49,7 @@
 - **Frasa Resmi yang Digunakan:**
   - Hero Utama: *"Selamat Datang di Sistem Informasi Gerbang Administrasi Pelayanan Tamu"*
   - Tombol Kunjungan di Kartu Pejabat: **"Bertamu"** dan **"Jadwalkan"**
-  - Default Dropdown Tujuan & Maksud Kunjungan: `-- Pilih --` (tidak langsung mengarah ke Pimpinan agar tamu memilih secara sadar).
+  - Default Dropdown Tujuan, Maksud Kunjungan, Generasi Usia, serta Tanggal & Jam Rencana Kunjungan: `-- Pilih --` / kosong secara bawaan (tidak mempra-isi tanggal besok, jam `09:00`, maupun langsung mengarah ke Pimpinan agar tamu memilih secara sadar). Pada Daftar Hadir (`/buku-tamu`), waktu kedatangan dicatat otomatis secara *real-time* WITA oleh sistem, dan seluruh dropdown (`Generasi Usia`, `Pejabat / Bidang yang Dituju`, `Maksud Kunjungan`) juga default `-- Pilih --`.
   - Kartu Petunjuk Tujuan `Lainnya`: *"Tuliskan bagian atau pejabat yang ingin Anda temui. Bila ragu, pilih Sekretaris atau tanyakan kepada petugas resepsionis."*
   - Panduan Kamera: *"Arahkan wajah Anda ke dalam bingkai kamera dengan pencahayaan yang cukup."*
   - Pesan Error Kamera: *"Wajah belum terlihat jelas. Mohon posisikan wajah menghadap lurus ke kamera."*

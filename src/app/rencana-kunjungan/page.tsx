@@ -76,17 +76,6 @@ const WORKING_HOURS = [
   '16:00',
 ];
 
-function getTomorrowIsoDate(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  // Jika jatuh Sabtu (6) atau Minggu (0), geser ke Senin
-  if (d.getDay() === 6) d.setDate(d.getDate() + 2);
-  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate()
-  ).padStart(2, '0')}`;
-}
-
 function RencanaKunjunganContent() {
   const searchParams = useSearchParams();
   const initialTargetParam = searchParams.get('tujuan') || '';
@@ -108,8 +97,8 @@ function RencanaKunjunganContent() {
   const [alamat, setAlamat] = useState('');
 
   // Step 2
-  const [tanggalRencana, setTanggalRencana] = useState(getTomorrowIsoDate());
-  const [jamRencana, setJamRencana] = useState('09:00');
+  const [tanggalRencana, setTanggalRencana] = useState('');
+  const [jamRencana, setJamRencana] = useState('');
   const [tujuanPejabat, setTujuanPejabat] = useState(initialTargetParam);
   const [tujuanLainnya, setTujuanLainnya] = useState('');
   const [kategoriKeperluan, setKategoriKeperluan] = useState<VisitCategory>('');
@@ -411,7 +400,15 @@ function RencanaKunjunganContent() {
                     onClick={() => {
                       setCreatedPlan(null);
                       setStep(1);
+                      setTanggalRencana('');
+                      setJamRencana('');
+                      setTujuanPejabat(initialTargetParam);
+                      setTujuanLainnya('');
+                      setKategoriKeperluan('');
+                      setMaksudLainnya('');
                       setMaksudTujuan('');
+                      setPdpAgreed(false);
+                      setError(null);
                     }}
                     className="sigap-btn-secondary text-xs"
                   >
@@ -815,13 +812,15 @@ function RencanaKunjunganContent() {
                         />
                         <select
                           id="plan_jam"
+                          required
                           value={jamRencana}
                           onChange={(e) => setJamRencana(e.target.value)}
                           className="sigap-input pl-10 bg-white"
                         >
+                          <option value="">-- Pilih --</option>
                           {WORKING_HOURS.map((h) => (
                             <option key={h} value={h}>
-                              Pukul {h}
+                              Pukul {h} WITA
                             </option>
                           ))}
                         </select>

@@ -52,6 +52,24 @@ interface GuestDispositionListProps {
 
 const CUSTOM_REDIRECT_VALUE = 'LAINNYA';
 
+const RESCHEDULE_TIME_SLOTS = [
+  '08:00',
+  '08:30',
+  '09:00',
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '11:30',
+  '13:00',
+  '13:30',
+  '14:00',
+  '14:30',
+  '15:00',
+  '15:30',
+  '16:00',
+];
+
 type StatusFilter = 'ALL' | VisitStatus;
 
 export function GuestDispositionList({
@@ -538,15 +556,21 @@ export function GuestDispositionList({
                           className="sigap-input text-xs bg-white"
                           aria-label="Usulan tanggal pengganti"
                         />
-                        <input
-                          type="time"
+                        <select
                           value={reschedulePlanTime}
                           onChange={(e) =>
                             setReschedulePlanTime(e.target.value)
                           }
                           className="sigap-input text-xs bg-white"
                           aria-label="Usulan jam pengganti"
-                        />
+                        >
+                          <option value="">-- Pilih Jam (Opsional) --</option>
+                          {RESCHEDULE_TIME_SLOTS.map((slot) => (
+                            <option key={slot} value={slot}>
+                              Pukul {slot} WITA
+                            </option>
+                          ))}
+                        </select>
                       </div>
 
                       <textarea

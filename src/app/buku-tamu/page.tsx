@@ -388,8 +388,22 @@ function DaftarHadirContent() {
     setStep(1);
     setLoadedPlanCode('');
     setPlanCodeInput('');
+    setPlanWaVerify('');
     setPlanMessage(null);
+    setJenisTamu('EKSTERNAL');
+    setJumlahRombongan(1);
+    setNoWhatsapp('');
+    setNamaTamu('');
+    setNikIdentitas('');
+    setJenisKelamin('');
+    setGenerasiUsia('');
+    setAsalInstansi('');
+    setTujuanPejabat(initialTargetParam);
+    setTujuanLainnya('');
+    setKategoriKeperluan('');
+    setMaksudLainnya('');
     setMaksudTujuan('');
+    setPdpAgreed(false);
     setError(null);
   };
 
