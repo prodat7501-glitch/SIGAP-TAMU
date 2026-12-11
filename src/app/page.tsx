@@ -169,9 +169,15 @@ export default function DashboardHomePage() {
     void loadDashboard(dateFrom, dateTo);
   };
 
-  const dashboardOfficials = (data?.daftar_pejabat || []).filter(
+  const allOfficials = data?.daftar_pejabat || [];
+  const dashboardOfficials = allOfficials.filter(
     (o) => o.tampil_dashboard !== false
   );
+  const secretariatOnlyOfficials = allOfficials.filter(
+    (o) => o.tampil_dashboard === false
+  );
+  // Slide foto kiri menampilkan seluruh pimpinan utama + eselon IV / pegawai sekretariat terdaftar
+  const slideOfficials = [...dashboardOfficials, ...secretariatOnlyOfficials];
   const dashboardPresentCount = dashboardOfficials.filter(
     (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
   ).length;
@@ -525,7 +531,7 @@ export default function DashboardHomePage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] leading-tight">
-                      Kehadiran Pimpinan &amp; Pejabat Hari Ini
+                      Kehadiran Pimpinan dan Sekretariat Hari Ini
                     </h2>
                     <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
                       <span className="relative flex h-2 w-2">
@@ -536,8 +542,8 @@ export default function DashboardHomePage() {
                     </span>
                   </div>
                   <p className="text-[11.5px] text-[#57534E] mt-0.5">
-                    Pilih pejabat langsung untuk bertamu atau menjadwalkan
-                    kunjungan.
+                    Pilih pimpinan atau pejabat sekretariat langsung untuk
+                    bertamu atau menjadwalkan kunjungan.
                   </p>
                 </div>
               </div>
@@ -559,9 +565,9 @@ export default function DashboardHomePage() {
                 <strong className="font-bold text-[#7F1D1D]">
                   Langkah Pertama:
                 </strong>{' '}
-                Periksa status kehadiran pimpinan di bawah ini terlebih dahulu
-                sebelum mengisi <strong>Daftar Hadir</strong> atau{' '}
-                <strong>Rencana Kunjungan</strong>.
+                Periksa status kehadiran pimpinan dan sekretariat di bawah ini
+                terlebih dahulu sebelum mengisi <strong>Daftar Hadir</strong>{' '}
+                atau <strong>Rencana Kunjungan</strong>.
               </p>
             </div>
           </div>
@@ -581,7 +587,8 @@ export default function DashboardHomePage() {
               </div>
             ) : (
               <LeaderPresenceShowcase
-                officials={dashboardOfficials}
+                slideOfficials={slideOfficials}
+                featuredOfficials={dashboardOfficials}
                 getOfficialTargetParam={getOfficialTargetParam}
               />
             )}

@@ -404,8 +404,8 @@ export function AdminSettingsTab({
                       }`}
                     >
                       {off.tampil_dashboard !== false
-                        ? 'Tampil di Dashboard'
-                        : 'Hanya Tujuan Kunjungan'}
+                        ? 'Daftar Utama & Slide'
+                        : 'Hanya di Slide Foto'}
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-[#7F1D1D]">
@@ -587,11 +587,16 @@ export function AdminSettingsTab({
                   className="mt-0.5 accent-[#7F1D1D]"
                 />
                 <span>
-                  <strong>Tampilkan pada papan Kehadiran Pimpinan di Dashboard</strong>
+                  <strong>
+                    Tampilkan di Daftar Pimpinan Utama (Panel Kanan Dashboard)
+                  </strong>
                   <span className="block text-[11px] text-[#78716C] mt-0.5">
-                    Jika tidak dicentang, pejabat/bagian ini tetap muncul pada pilihan
-                    Tujuan Kunjungan di formulir tamu namun tidak ditampilkan di papan
-                    kehadiran Dashboard.
+                    Jika dicentang, pejabat ini tampil pada daftar pimpinan utama
+                    sebelah kanan sekaligus pada Slide Foto. Jika tidak dicentang
+                    (misal pejabat Eselon IV / Kasubbag / pegawai sekretariat),
+                    yang bersangkutan tetap tampil bergantian di Slide Foto sebelah
+                    kiri dan daftar Tujuan Kunjungan, tanpa muncul di daftar 6
+                    pimpinan utama sebelah kanan.
                   </span>
                 </span>
               </label>

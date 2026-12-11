@@ -14,7 +14,10 @@ import { scrollToElement } from '@/lib/scroll-focus';
 import type { OfficialRecord } from '@/types/sigap';
 
 interface LeaderPresenceShowcaseProps {
-  officials: OfficialRecord[];
+  /** Seluruh pimpinan & pegawai sekretariat yang tampil bergantian di slide foto kiri */
+  slideOfficials: OfficialRecord[];
+  /** Daftar pimpinan utama yang tampil pada kartu grid sebelah kanan */
+  featuredOfficials: OfficialRecord[];
   getOfficialTargetParam: (off: OfficialRecord) => string;
 }
 
@@ -97,15 +100,24 @@ function SpotlightPortrait({
 }
 
 export function LeaderPresenceShowcase({
-  officials,
+  slideOfficials,
+  featuredOfficials,
   getOfficialTargetParam,
 }: LeaderPresenceShowcaseProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const spotlightCardRef = useRef<HTMLDivElement | null>(null);
 
-  const handleSelectOfficial = (idx: number) => {
-    setActiveIndex(idx);
+  const slides = slideOfficials.length > 0 ? slideOfficials : featuredOfficials;
+  const rightCards = featuredOfficials.length > 0 ? featuredOfficials : slides;
+
+  const handleSelectOfficial = (officialId: string) => {
+    const matchedIdx = slides.findIndex(
+      (s) => s.id_pejabat.toUpperCase() === officialId.toUpperCase()
+    );
+    if (matchedIdx >= 0) {
+      setActiveIndex(matchedIdx);
+    }
     if (typeof window !== 'undefined' && spotlightCardRef.current) {
       const rect = spotlightCardRef.current.getBoundingClientRect();
       const isOutOfView = rect.top < 80 || rect.bottom > window.innerHeight;
@@ -119,7 +131,7 @@ export function LeaderPresenceShowcase({
     }
   };
 
-  const count = officials.length;
+  const count = slides.length;
   const safeIndex = count > 0 ? activeIndex % count : 0;
 
   useEffect(() => {
@@ -133,12 +145,12 @@ export function LeaderPresenceShowcase({
   if (count === 0) {
     return (
       <div className="py-8 text-center text-xs text-[#78716C]">
-        Belum ada pejabat yang ditampilkan pada papan kehadiran Dashboard.
+        Belum ada pejabat atau pegawai yang terdaftar pada papan kehadiran Dashboard.
       </div>
     );
   }
 
-  const activeOfficial = officials[safeIndex];
+  const activeOfficial = slides[safeIndex];
   const activeMeta =
     LEADER_STATUS_META[activeOfficial.status_kehadiran] ||
     LEADER_STATUS_META.ADA_DI_KANTOR;
@@ -189,12 +201,8 @@ export function LeaderPresenceShowcase({
             className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#1C1917]/70 to-transparent pointer-events-none"
           />
 
-          {/* Nomor Urut & Badge Status Kehadiran Live */}
-          <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#1C1917]/80 text-[#FEF3C7] border border-[#D97706]/50 backdrop-blur-xs">
-              Pimpinan {safeIndex + 1} / {count}
-            </span>
-
+          {/* Badge Status Kehadiran Live */}
+          <div className="absolute top-3 inset-x-3 flex items-center justify-end gap-2">
             <span
               className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border shadow-sm ${activeMeta.badgeBg} ${activeMeta.badgeText} ${activeMeta.badgeBorder}`}
             >
@@ -218,7 +226,7 @@ export function LeaderPresenceShowcase({
               <button
                 type="button"
                 onClick={handlePrev}
-                aria-label="Pimpinan sebelumnya"
+                aria-label="Profil sebelumnya"
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#1C1917]/70 hover:bg-[#7F1D1D] text-white border border-white/25 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" strokeWidth={2.25} />
@@ -226,7 +234,7 @@ export function LeaderPresenceShowcase({
               <button
                 type="button"
                 onClick={handleNext}
-                aria-label="Pimpinan berikutnya"
+                aria-label="Profil berikutnya"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#1C1917]/70 hover:bg-[#7F1D1D] text-white border border-white/25 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" strokeWidth={2.25} />
@@ -234,10 +242,10 @@ export function LeaderPresenceShowcase({
             </>
           )}
 
-          {/* Indikator Titik Slide di Bawah Foto */}
-          {count > 1 && (
-            <div className="absolute bottom-2.5 inset-x-0 flex items-center justify-center gap-1.5">
-              {officials.map((off, idx) => {
+          {/* Indikator Slide di Bawah Foto */}
+          {count > 1 && count <= 14 && (
+            <div className="absolute bottom-2.5 inset-x-3 flex flex-wrap items-center justify-center gap-1.5">
+              {slides.map((off, idx) => {
                 const isCurrent = idx === safeIndex;
                 return (
                   <button
@@ -253,6 +261,16 @@ export function LeaderPresenceShowcase({
                   />
                 );
               })}
+            </div>
+          )}
+          {count > 14 && (
+            <div className="absolute bottom-3 inset-x-8 flex items-center justify-center">
+              <div className="w-full max-w-[200px] h-1.5 rounded-full bg-white/30 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#FDE68A] transition-all duration-300"
+                  style={{ width: `${((safeIndex + 1) / count) * 100}%` }}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -302,13 +320,15 @@ export function LeaderPresenceShowcase({
         </div>
       </div>
 
-      {/* Panel Kanan: Daftar Keseluruhan Pimpinan */}
+      {/* Panel Kanan: Daftar Pimpinan Utama */}
       <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-3.5 content-start">
-        {officials.map((off, idx) => {
+        {rightCards.map((off) => {
           const meta =
             LEADER_STATUS_META[off.status_kehadiran] ||
             LEADER_STATUS_META.ADA_DI_KANTOR;
-          const isHighlighted = idx === safeIndex;
+          const isHighlighted =
+            activeOfficial.id_pejabat.toUpperCase() ===
+            off.id_pejabat.toUpperCase();
           const isLivePulse =
             off.status_kehadiran === 'ADA_DI_KANTOR' ||
             off.status_kehadiran === 'SEDANG_RAPAT';
@@ -327,7 +347,7 @@ export function LeaderPresenceShowcase({
             >
               <button
                 type="button"
-                onClick={() => handleSelectOfficial(idx)}
+                onClick={() => handleSelectOfficial(off.id_pejabat)}
                 className="flex items-start gap-3 text-left w-full cursor-pointer"
                 title="Klik untuk menampilkan profil besar di panel kiri"
               >

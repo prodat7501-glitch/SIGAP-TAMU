@@ -212,7 +212,7 @@ export function LeaderStatusControl({
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-white text-[#44403C] border border-[#D6D3D1]">
               <Eye className="w-3.5 h-3.5 text-[#7F1D1D]" strokeWidth={1.75} />
               <span>
-                Tampil di Dashboard: {visibleOnDashboardList.length}/{list.length}
+                Daftar Utama: {visibleOnDashboardList.length}/{list.length}
               </span>
             </span>
           )}
@@ -339,17 +339,17 @@ export function LeaderStatusControl({
                             ? 'bg-[#FDF2F2] text-[#7F1D1D] border-[#F8D7DA] hover:bg-[#FCE7E7]'
                             : 'bg-[#F5F5F4] text-[#78716C] border-[#E7E5E4] hover:bg-[#E7E5E4]'
                         }`}
-                        title="Atur apakah pejabat ini ditampilkan pada papan Kehadiran di Dashboard publik"
+                        title="Atur apakah pejabat ini ditampilkan di daftar pimpinan utama sebelah kanan Dashboard (jika dinonaktifkan, tetap tampil di Slide Foto kiri)"
                       >
                         {off.tampil_dashboard !== false ? (
                           <>
                             <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            <span>Di Dashboard</span>
+                            <span>Daftar Utama</span>
                           </>
                         ) : (
                           <>
                             <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            <span>Tersembunyi</span>
+                            <span>Hanya di Slide</span>
                           </>
                         )}
                       </button>
