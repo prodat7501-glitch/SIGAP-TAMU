@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   BookOpenCheck,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { OfficialAvatar } from '@/components/OfficialAvatar';
 import { LEADER_STATUS_META } from '@/lib/formatters';
+import { scrollToElement } from '@/lib/scroll-focus';
 import type { OfficialRecord } from '@/types/sigap';
 
 interface LeaderPresenceShowcaseProps {
@@ -101,6 +102,22 @@ export function LeaderPresenceShowcase({
 }: LeaderPresenceShowcaseProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const spotlightCardRef = useRef<HTMLDivElement | null>(null);
+
+  const handleSelectOfficial = (idx: number) => {
+    setActiveIndex(idx);
+    if (typeof window !== 'undefined' && spotlightCardRef.current) {
+      const rect = spotlightCardRef.current.getBoundingClientRect();
+      const isOutOfView = rect.top < 80 || rect.bottom > window.innerHeight;
+      if (window.innerWidth < 1024 || isOutOfView) {
+        scrollToElement(spotlightCardRef.current, {
+          block: 'start',
+          flash: true,
+          delayMs: 30,
+        });
+      }
+    }
+  };
 
   const count = officials.length;
   const safeIndex = count > 0 ? activeIndex % count : 0;
@@ -144,7 +161,8 @@ export function LeaderPresenceShowcase({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
       {/* Panel Kiri: Sorotan Besar Foto Pimpinan Bergantian Otomatis */}
       <div
-        className="lg:col-span-4 flex flex-col rounded-xl overflow-hidden border-2 border-[#B45309]/55 bg-[#FFFDF9] shadow-[0_6px_22px_rgba(127,29,29,0.10)]"
+        ref={spotlightCardRef}
+        className="lg:col-span-4 flex flex-col rounded-xl overflow-hidden border-2 border-[#B45309]/55 bg-[#FFFDF9] shadow-[0_6px_22px_rgba(127,29,29,0.10)] scroll-mt-24"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
@@ -309,7 +327,7 @@ export function LeaderPresenceShowcase({
             >
               <button
                 type="button"
-                onClick={() => setActiveIndex(idx)}
+                onClick={() => handleSelectOfficial(idx)}
                 className="flex items-start gap-3 text-left w-full cursor-pointer"
                 title="Klik untuk menampilkan profil besar di panel kiri"
               >

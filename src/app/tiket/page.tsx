@@ -13,6 +13,7 @@ import {
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
 import { DigitalVisitorPass } from '@/components/DigitalVisitorPass';
 import { fetchTicketStatus } from '@/lib/gas-api';
+import { scrollToElement } from '@/lib/scroll-focus';
 import type { PublicTicketRecord } from '@/types/sigap';
 
 const LAST_TICKET_STORAGE_KEY = 'sigap_tamu_last_ticket';
@@ -41,6 +42,11 @@ function TicketLookupContent() {
     try {
       const res = await fetchTicketStatus(cleaned);
       setTicket(res.data);
+      scrollToElement('ticket-result-card', {
+        block: 'start',
+        flash: true,
+        delayMs: 80,
+      });
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.setItem(LAST_TICKET_STORAGE_KEY, res.data.kode_tiket);
@@ -169,7 +175,7 @@ function TicketLookupContent() {
         )}
 
         {ticket && (
-          <div className="space-y-4">
+          <div id="ticket-result-card" className="space-y-4 scroll-mt-24">
             <DigitalVisitorPass ticket={ticket} />
 
             {/* Tombol Selesai Kunjungan -> Langsung ke Form Survei tanpa isi WA lagi */}

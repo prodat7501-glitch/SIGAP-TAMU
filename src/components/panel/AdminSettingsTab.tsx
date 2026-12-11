@@ -1,6 +1,13 @@
 'use client';
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  ChangeEvent,
+  FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   CheckCircle2,
   ImagePlus,
@@ -17,6 +24,7 @@ import {
   manageOfficial,
 } from '@/lib/gas-api';
 import { ROLE_LABELS } from '@/lib/formatters';
+import { scrollToElement } from '@/lib/scroll-focus';
 import type {
   InternalRole,
   InternalUser,
@@ -92,6 +100,37 @@ export function AdminSettingsTab({
   const [userMsg, setUserMsg] = useState<string | null>(null);
   const [userErr, setUserErr] = useState<string | null>(null);
 
+  const officialFormRef = useRef<HTMLFormElement | null>(null);
+  const userFormRef = useRef<HTMLFormElement | null>(null);
+  const pendingOfficialScrollIdRef = useRef<string | null>(null);
+  const pendingUserScrollIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const targetId = pendingOfficialScrollIdRef.current;
+    if (!targetId) return;
+    if (officials.some((o) => o.id_pejabat === targetId)) {
+      pendingOfficialScrollIdRef.current = null;
+      scrollToElement(`official-row-${targetId}`, {
+        block: 'center',
+        flash: true,
+        delayMs: 80,
+      });
+    }
+  }, [officials]);
+
+  useEffect(() => {
+    const targetUid = pendingUserScrollIdRef.current;
+    if (!targetUid) return;
+    if (users.some((u) => u.user_id === targetUid)) {
+      pendingUserScrollIdRef.current = null;
+      scrollToElement(`user-row-${targetUid}`, {
+        block: 'center',
+        flash: true,
+        delayMs: 80,
+      });
+    }
+  }, [users]);
+
   const loadUsers = useCallback(async () => {
     if (currentRole !== 'SUPER_ADMIN') return;
     setLoadingUsers(true);
@@ -135,6 +174,11 @@ export function AdminSettingsTab({
     setFotoBase64('');
     setHapusFoto(false);
     setTampilDashboard(off.tampil_dashboard !== false);
+    scrollToElement(officialFormRef.current, {
+      block: 'start',
+      focusInput: true,
+      flash: true,
+    });
   };
 
   const handlePortraitPick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -164,7 +208,7 @@ export function AdminSettingsTab({
     setOfficialMsg(null);
     setOfficialErr(null);
     try {
-      await manageOfficial({
+      const res = await manageOfficial({
         token,
         mode: 'upsert',
         id_pejabat: editId || undefined,
@@ -176,10 +220,22 @@ export function AdminSettingsTab({
         hapus_foto: hapusFoto,
         tampil_dashboard: tampilDashboard,
       });
+      const savedOfficialId =
+        res.data && 'id_pejabat' in res.data
+          ? res.data.id_pejabat
+          : editId || '';
       resetOfficialForm();
       setOfficialMsg(
         'Identitas, Tupoksi, dan foto pejabat berhasil disimpan ke database.'
       );
+      if (savedOfficialId) {
+        pendingOfficialScrollIdRef.current = savedOfficialId;
+        scrollToElement(`official-row-${savedOfficialId}`, {
+          block: 'center',
+          flash: true,
+          delayMs: 220,
+        });
+      }
       onRefresh();
     } catch (err) {
       setOfficialErr(
@@ -227,6 +283,11 @@ export function AdminSettingsTab({
     setTautanPejabatId(u.id_pejabat || '');
     setPinPetugas('');
     setStatusAktifUser(u.status_aktif !== false);
+    scrollToElement(userFormRef.current, {
+      block: 'start',
+      focusInput: true,
+      flash: true,
+    });
   };
 
   const handleSaveUser = async (e: FormEvent) => {
@@ -235,7 +296,7 @@ export function AdminSettingsTab({
     setUserMsg(null);
     setUserErr(null);
     try {
-      await manageInternalUser({
+      const res = await manageInternalUser({
         token,
         user_id: editUserId || undefined,
         nama_petugas: namaPetugas.trim(),
@@ -247,13 +308,24 @@ export function AdminSettingsTab({
             ? tautanPejabatId
             : '',
       });
+      const savedUserId = res.data?.user_id || editUserId || '';
       setUserMsg(
         editUserId
           ? `Akun ${editUserId} berhasil diperbarui.`
           : 'Akun petugas/pejabat baru berhasil ditambahkan.'
       );
       resetUserForm();
-      void loadUsers();
+      if (savedUserId) {
+        pendingUserScrollIdRef.current = savedUserId;
+      }
+      await loadUsers();
+      if (savedUserId) {
+        scrollToElement(`user-row-${savedUserId}`, {
+          block: 'center',
+          flash: true,
+          delayMs: 120,
+        });
+      }
     } catch (err) {
       setUserErr(
         err instanceof Error ? err.message : 'Gagal menyimpan akun internal.'
@@ -301,7 +373,8 @@ export function AdminSettingsTab({
           {officials.map((off) => (
             <div
               key={off.id_pejabat}
-              className="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              id={`official-row-${off.id_pejabat}`}
+              className="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-24 transition-colors"
             >
               <div className="flex items-start gap-3.5 min-w-0">
                 <OfficialAvatar
@@ -371,8 +444,9 @@ export function AdminSettingsTab({
 
         {/* Formulir Tambah / Ubah Pejabat */}
         <form
+          ref={officialFormRef}
           onSubmit={handleSaveOfficial}
-          className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 sm:p-5 space-y-4"
+          className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 sm:p-5 space-y-4 scroll-mt-24"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-[#1C1917]">
@@ -585,7 +659,8 @@ export function AdminSettingsTab({
               {users.map((u) => (
                 <div
                   key={u.user_id}
-                  className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                  id={`user-row-${u.user_id}`}
+                  className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs scroll-mt-24 transition-colors"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -627,8 +702,9 @@ export function AdminSettingsTab({
           )}
 
           <form
+            ref={userFormRef}
             onSubmit={handleSaveUser}
-            className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 space-y-3.5"
+            className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-4 space-y-3.5 scroll-mt-24"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-[#1C1917]">

@@ -17,6 +17,7 @@ import {
   formatVisitCategory,
   formatWhatsAppLink,
 } from '@/lib/formatters';
+import { scrollToElement } from '@/lib/scroll-focus';
 import type {
   FullPlannedVisitRecord,
   OfficialRecord,
@@ -166,6 +167,12 @@ export function PlannedVisitsList({
     }
     setCustomRouteTarget(guestTarget);
     setRouteNote(plan.catatan_petugas || '');
+    scrollToElement(`route-form-${plan.kode_rencana}`, {
+      block: 'center',
+      focusInput: true,
+      flash: true,
+      delayMs: 60,
+    });
   };
 
   const handleUpdate = async (
@@ -186,6 +193,11 @@ export function PlannedVisitsList({
       });
       setRoutingCode(null);
       onRefresh();
+      scrollToElement(`plan-card-${kodeRencana}`, {
+        block: 'center',
+        flash: true,
+        delayMs: 260,
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -223,7 +235,11 @@ export function PlannedVisitsList({
         const isSaving = savingCode === p.kode_rencana;
 
         return (
-          <article key={p.kode_rencana} className="sigap-card p-4 sm:p-5 space-y-3">
+          <article
+            key={p.kode_rencana}
+            id={`plan-card-${p.kode_rencana}`}
+            className="sigap-card p-4 sm:p-5 space-y-3 scroll-mt-24"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -357,7 +373,10 @@ export function PlannedVisitsList({
             </div>
 
             {routingCode === p.kode_rencana && canRouteAll && officials.length > 0 && (
-              <div className="rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] p-3.5 space-y-2.5">
+              <div
+                id={`route-form-${p.kode_rencana}`}
+                className="rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] p-3.5 space-y-2.5 scroll-mt-24"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-[#1C1917]">
                     Arahkan Rencana Kunjungan ke Pejabat Tujuan

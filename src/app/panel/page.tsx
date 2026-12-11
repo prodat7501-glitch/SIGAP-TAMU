@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -14,11 +14,13 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
+  UserCheck,
   UserPlus,
 } from 'lucide-react';
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
 import { fetchDashboardData, loginInternal } from '@/lib/gas-api';
 import { ROLE_LABELS } from '@/lib/formatters';
+import { scrollToElement, scrollToTop } from '@/lib/scroll-focus';
 import { LeaderStatusControl } from '@/components/panel/LeaderStatusControl';
 import { GuestDispositionList } from '@/components/panel/GuestDispositionList';
 import { PlannedVisitsList } from '@/components/panel/PlannedVisitsList';
@@ -61,6 +63,18 @@ export default function InternalPanelPage() {
   );
   const [showChangePinModal, setShowChangePinModal] = useState(false);
   const [assistedPhoto, setAssistedPhoto] = useState<string | null>(null);
+
+  const panelTabsRef = useRef<HTMLDivElement | null>(null);
+  const leaderPresenceRef = useRef<HTMLDivElement | null>(null);
+
+  const handleSelectTab = (tab: PanelTab) => {
+    setActiveTab(tab);
+    scrollToElement(panelTabsRef.current, {
+      block: 'start',
+      flash: false,
+      delayMs: 30,
+    });
+  };
 
   useEffect(() => {
     try {
@@ -144,6 +158,7 @@ export default function InternalPanelPage() {
         JSON.stringify(nextSession)
       );
       setPin('');
+      scrollToTop('smooth');
     } catch (err) {
       setLoginError(
         err instanceof Error
@@ -333,6 +348,20 @@ export default function InternalPanelPage() {
 
             <button
               type="button"
+              onClick={() =>
+                scrollToElement(leaderPresenceRef.current, {
+                  block: 'start',
+                  flash: true,
+                })
+              }
+              className="sigap-btn-secondary text-xs"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-[#15803D]" strokeWidth={1.75} />
+              <span>Status Kehadiran</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowChangePinModal(true)}
               className="sigap-btn-secondary text-xs"
             >
@@ -368,10 +397,13 @@ export default function InternalPanelPage() {
         </div>
 
         {/* Tab Navigasi Panel (Diletakkan di Atas agar Langsung Fokus ke Operasional Tamu) */}
-        <div className="no-print flex flex-wrap items-center gap-2 border-b border-[#E7E5E4] pb-3">
+        <div
+          ref={panelTabsRef}
+          className="no-print flex flex-wrap items-center gap-2 border-b border-[#E7E5E4] pb-3 scroll-mt-24"
+        >
           <button
             type="button"
-            onClick={() => setActiveTab('antrean')}
+            onClick={() => handleSelectTab('antrean')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
               activeTab === 'antrean'
                 ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
@@ -389,7 +421,7 @@ export default function InternalPanelPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('rencana')}
+            onClick={() => handleSelectTab('rencana')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
               activeTab === 'rencana'
                 ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
@@ -408,7 +440,7 @@ export default function InternalPanelPage() {
           {canAssistInput && (
             <button
               type="button"
-              onClick={() => setActiveTab('bantu_input')}
+              onClick={() => handleSelectTab('bantu_input')}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 activeTab === 'bantu_input'
                   ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
@@ -422,7 +454,7 @@ export default function InternalPanelPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('laporan')}
+            onClick={() => handleSelectTab('laporan')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
               activeTab === 'laporan'
                 ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
@@ -441,7 +473,7 @@ export default function InternalPanelPage() {
           {isSuperAdminRole && (
             <button
               type="button"
-              onClick={() => setActiveTab('pengaturan')}
+              onClick={() => handleSelectTab('pengaturan')}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 activeTab === 'pengaturan'
                   ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
@@ -538,7 +570,7 @@ export default function InternalPanelPage() {
         ) : null}
 
         {/* Kontrol Status Kehadiran Pimpinan & Pejabat (Diletakkan di Bagian Bawah) */}
-        <div className="no-print pt-2">
+        <div ref={leaderPresenceRef} className="no-print pt-2 scroll-mt-24">
           <LeaderStatusControl
             token={session.token}
             pimpinan={dashboard?.pimpinan || null}

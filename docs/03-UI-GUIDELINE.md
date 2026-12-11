@@ -33,6 +33,9 @@
   - Seluruh animasi menghormati preferensi aksesibilitas `@media (prefers-reduced-motion: reduce)`.
 - **Tata Letak Panel Internal (`/panel`):**
   - Tab operasional (**Antrean & Disposisi**, **Rencana Kunjungan**, **Bantu Input Tamu**, **Laporan & Survei**, **Pejabat & Akun**) ditempatkan di bagian paling atas tepat di bawah banner cakupan akses, sedangkan daftar **Status Kehadiran Masing-Masing Pejabat** ditempatkan di bawah konten tab agar operasional antrean tamu menjadi fokus utama saat panel dibuka. Pada tab **Laporan & Survei**, daftar **Saran, Masukan & Hasil Survei Kepuasan** ditempatkan langsung di bawah 4 KPI (di atas grafik) agar Super Admin langsung melihat nama responden beserta saran perbaikan tanpa harus menggulir jauh.
+- **Navigasi Fokus & Auto-Scroll Otomatis (`src/lib/scroll-focus.ts` & `.sigap-focus-flash`):**
+  - Setiap klik tombol edit/aksi (seperti **Ubah Profil & Foto**, **Ubah Akun / PIN**, **Catatan**, **Arahkan Tujuan**, atau tombol disposisi inline) otomatis menggulir halus langsung ke formulir isian, memfokuskan kolom input pertama, dan memberi kilas sorotan hangat; setelah tombol **Simpan** berhasil, tampilan otomatis kembali menggulir ke baris/kartu hasil pembaruan dengan kilas sorotan sehingga petugas tidak perlu menggulir manual naik-turun.
+  - Setiap perpindahan menu atas, footer, navigasi bawah ponsel, maupun perpindahan tab Panel Internal (termasuk tombol pintasan **Status Kehadiran** di bar operasional) otomatis menggulir halus ke area konten tujuan.
 - **Aturan CSS Tailwind v4:**
   - Seluruh class utilitas kustom (`.sigap-input`, `.sigap-card`, `.sigap-btn-primary`, `.sigap-btn-secondary`) wajib berada di dalam `@layer components` pada `src/app/globals.css` agar utilitas padding seperti `pl-10` untuk input berikon tidak tertimpa dan tidak menutupi teks *placeholder*.
 

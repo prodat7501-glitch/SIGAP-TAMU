@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchPublicStatus } from '@/lib/gas-api';
+import { scrollToTop } from '@/lib/scroll-focus';
 
 let cachedPendingPlansCount: number | null = null;
 let cachedPendingPlansAt = 0;
@@ -78,6 +79,16 @@ export function SplitLayoutShell({
   const isHome = pathname === '/';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [autoPendingPlans, setAutoPendingPlans] = useState<number>(0);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    scrollToTop('smooth');
+  }, [pathname]);
+
+  const handleNavClick = () => {
+    setMobileMenuOpen(false);
+    scrollToTop('smooth');
+  };
 
   useEffect(() => {
     if (typeof pendingPlansCount === 'number') {
@@ -157,7 +168,7 @@ export function SplitLayoutShell({
             <Link
               href="/"
               className="flex items-center gap-3 min-w-0 group"
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={handleNavClick}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -190,6 +201,7 @@ export function SplitLayoutShell({
                   <Link
                     key={item.href}
                     href={item.href}
+                    onClick={handleNavClick}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#7F1D1D] text-white border border-[#B45309]/60 shadow-xs'
@@ -213,6 +225,7 @@ export function SplitLayoutShell({
                   <Link
                     key={item.href}
                     href={item.href}
+                    onClick={handleNavClick}
                     title={
                       isPanelAlert
                         ? `Ada ${effectivePendingPlans} rencana kunjungan baru yang menunggu konfirmasi`
@@ -288,7 +301,7 @@ export function SplitLayoutShell({
                     <Link
                       key={item.href}
                       href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
+                      onClick={handleNavClick}
                       className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold border ${
                         isPanelAlert
                           ? 'sigap-panel-alert'
@@ -443,14 +456,23 @@ export function SplitLayoutShell({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
-            <Link href="/tiket" className="hover:text-[#7F1D1D] transition-colors">
+            <Link
+              href="/tiket"
+              onClick={handleNavClick}
+              className="hover:text-[#7F1D1D] transition-colors"
+            >
               Cek Tiket
             </Link>
-            <Link href="/privasi" className="hover:text-[#7F1D1D] transition-colors">
+            <Link
+              href="/privasi"
+              onClick={handleNavClick}
+              className="hover:text-[#7F1D1D] transition-colors"
+            >
               Kebijakan Privasi
             </Link>
             <Link
               href="/panel"
+              onClick={handleNavClick}
               className="inline-flex items-center gap-1.5 hover:text-[#7F1D1D] transition-colors"
             >
               <span>Panel Internal</span>
@@ -477,6 +499,7 @@ export function SplitLayoutShell({
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={handleNavClick}
                 className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors relative ${
                   active ? 'text-[#7F1D1D]' : 'text-[#78716C]'
                 }`}

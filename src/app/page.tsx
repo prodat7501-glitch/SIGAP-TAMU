@@ -21,6 +21,7 @@ import { SplitLayoutShell } from '@/components/SplitLayoutShell';
 import { LeaderPresenceShowcase } from '@/components/LeaderPresenceShowcase';
 import { PublicDashboardCharts } from '@/components/PublicDashboardCharts';
 import { fetchPublicStatus } from '@/lib/gas-api';
+import { scrollToElement } from '@/lib/scroll-focus';
 import type {
   OfficialRecord,
   PublicDashboardStats,
@@ -312,9 +313,15 @@ export default function DashboardHomePage() {
                   tertib dan transparan.
                 </p>
                 <div className="pt-1">
-                  <a
-                    href="#kehadiran-pimpinan"
-                    className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#B45309]/35 hover:bg-[#B45309]/55 text-[#FEF3C7] border border-[#F59E0B]/60 transition-colors"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      scrollToElement('kehadiran-pimpinan', {
+                        block: 'start',
+                        flash: true,
+                      })
+                    }
+                    className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#B45309]/35 hover:bg-[#B45309]/55 text-[#FEF3C7] border border-[#F59E0B]/60 transition-colors cursor-pointer"
                   >
                     <span className="relative flex h-2 w-2 shrink-0">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4ADE80] opacity-85" />
@@ -328,7 +335,7 @@ export default function DashboardHomePage() {
                       )
                     </span>
                     <ArrowDown className="w-3.5 h-3.5" strokeWidth={2} />
-                  </a>
+                  </button>
                 </div>
               </div>
 

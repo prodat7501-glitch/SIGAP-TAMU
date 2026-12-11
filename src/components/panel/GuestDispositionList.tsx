@@ -30,6 +30,7 @@ import {
   getDriveImageUrl,
   VISIT_STATUS_META,
 } from '@/lib/formatters';
+import { scrollToElement } from '@/lib/scroll-focus';
 import type {
   FullGuestRecord,
   FullPlannedVisitRecord,
@@ -269,6 +270,12 @@ export function GuestDispositionList({
       setRedirectTarget(CUSTOM_REDIRECT_VALUE);
     }
     setCustomRedirectTarget(guestTarget);
+    scrollToElement(`disposition-form-${guest.kode_tiket}`, {
+      block: 'center',
+      focusInput: true,
+      flash: true,
+      delayMs: 60,
+    });
   };
 
   const executeDisposition = async (
@@ -289,6 +296,11 @@ export function GuestDispositionList({
       });
       setActiveActionTicket(null);
       onRefresh();
+      scrollToElement(`guest-card-${kodeTiket}`, {
+        block: 'center',
+        flash: true,
+        delayMs: 260,
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -561,7 +573,8 @@ export function GuestDispositionList({
             return (
               <article
                 key={guest.kode_tiket}
-                className="sigap-card p-4 sm:p-5 space-y-4"
+                id={`guest-card-${guest.kode_tiket}`}
+                className="sigap-card p-4 sm:p-5 space-y-4 scroll-mt-24"
               >
                 <div className="flex flex-col sm:flex-row gap-4">
                   {/* Foto Swafoto Tamu */}
@@ -793,7 +806,10 @@ export function GuestDispositionList({
 
                 {/* Form Catatan Disposisi Inline */}
                 {isEditing && (
-                  <div className="rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] p-4 space-y-3">
+                  <div
+                    id={`disposition-form-${guest.kode_tiket}`}
+                    className="rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] p-4 space-y-3 scroll-mt-24"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-bold text-[#1C1917]">
                         {actionMode === 'DIALIHKAN'
