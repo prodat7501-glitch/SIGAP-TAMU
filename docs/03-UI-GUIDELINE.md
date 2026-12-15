@@ -15,7 +15,7 @@
 
 ## 2. Tata Letak, Kop Resmi & Responsivitas (Opsi 1: Executive Top-Header + Bento Portal)
 - **Top-Header Institusional (`SplitLayoutShell.tsx`):**
-  - Latar Warm Slate Charcoal (`#1C1917`) dengan garis aksen Maroon–Brass Gold di bagian bawah.
+  - Latar Warm Slate Charcoal (`#1C1917`) bersih tanpa garis ornamen di sisi paling atas, dengan garis aksen Brass Gold (`#B45309`) tipis di bagian bawah header.
   - **Logo & Kop Resmi (Kiri Atas):** Menggunakan `public/logo-kpu.png` (tanpa latar belakang kotak putih; juga digunakan sebagai favicon aplikasi) berukuran proporsional mendampingi 3 baris teks kop:
     1. `KOMISI PEMILIHAN UMUM` (huruf kapital)
     2. **`KABUPATEN GORONTALO`** (huruf kapital, tebal/bold)

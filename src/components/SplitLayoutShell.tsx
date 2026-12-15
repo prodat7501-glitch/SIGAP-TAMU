@@ -151,17 +151,8 @@ export function SplitLayoutShell({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1C1917] pb-18 lg:pb-0">
-      {/* Header Institusional Atas (Warm Slate Charcoal + Garis Brass Gold) */}
+      {/* Header Institusional Atas (Warm Slate Charcoal + Garis Brass Gold Bawah) */}
       <header className="no-print sticky top-0 z-40 bg-[#1C1917] text-[#FAF9F6] border-b-2 border-[#B45309] shadow-[0_2px_10px_rgba(28,25,23,0.18)]">
-        {/* Garis Ornamen Tipis Bernuansa Maroon & Emas */}
-        <div
-          className="h-1 w-full"
-          style={{
-            background:
-              'repeating-linear-gradient(90deg, #7F1D1D 0px, #7F1D1D 36px, #B45309 36px, #B45309 44px, #292524 44px, #292524 52px)',
-          }}
-        />
-
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="min-h-[68px] py-2 flex items-center justify-between gap-3">
             {/* Kop Instansi Resmi (Logo KPU Tanpa Latar Putih + Kop 3 Baris) */}
