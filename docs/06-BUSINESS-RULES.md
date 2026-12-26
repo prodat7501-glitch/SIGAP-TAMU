@@ -11,9 +11,10 @@ Aplikasi wajib menjalankan validasi pada sisi klien (`src/components/FaceCapture
 
 ## 2. Aturan Formulir Tujuan, Maksud Kunjungan & Demografi
 1. **Default Kosong / `-- Pilih --`:** Baik pada `/rencana-kunjungan` maupun `/buku-tamu` (serta formulir penjadwalan ulang di Panel Internal), pilihan default **Tanggal Rencana Kunjungan** wajib kosong (`''`, tidak mempra-isi tanggal besok), **Perkiraan Jam Kedatangan** wajib `-- Pilih --` (tidak mempra-isi `09:00`), serta **Generasi Usia**, **Tujuan Kunjungan**, dan **Maksud Kunjungan** wajib `-- Pilih --` (kecuali bila dipra-isi langsung dari tombol **Bertamu** / **Jadwalkan** pada kartu pejabat di Dashboard atau **Isi Otomatis** kode rencana). Pada Daftar Hadir (`/buku-tamu`), tanggal & jam kedatangan dicatat otomatis oleh sistem secara *real-time* WITA saat tamu *check-in*, dan seluruh isian di-reset kembali ke kosong / `-- Pilih --` saat tombol pendaftaran tamu berikutnya ditekan.
-2. **Pratinjau Pejabat & Opsi `Lainnya`:**
+2. **Format Opsi, Pratinjau Pejabat & Opsi `Lainnya`:**
+   - Seluruh pejabat pada daftar **Tujuan Kunjungan** (termasuk `PIM-01` di urutan teratas) ditampilkan seragam dengan format **Nama Lengkap + Jabatan** (tanpa menuliskan *"Pimpinan Instansi (...)"*) menggunakan komponen `ModernSelect` berfitur pencarian cepat; kompatibilitas mundur terhadap data historis `"Pimpinan Instansi"` tetap dijaga.
    - Saat tamu memilih pejabat dari daftar, aplikasi menampilkan kartu pratinjau berisi **Foto (atau avatar inisial default), Nama Lengkap, dan Jabatan** (`SelectedOfficialCard.tsx`).
-   - Jika tamu memilih **`Lainnya (Sebutkan secara manual)`**, tampil kartu petunjuk merah lembut (*"Tuliskan bagian atau pejabat yang ingin Anda temui..."*) dan kolom isian manual wajib diisi.
+   - Jika tamu memilih **`Lainnya`** (*Sebutkan pejabat atau bagian secara manual*), tampil kartu petunjuk merah lembut (*"Tuliskan bagian atau pejabat yang ingin Anda temui..."*) dan kolom isian manual wajib diisi.
 3. **Maksud Kunjungan:** Menyediakan 11 pilihan standar pelayanan kantor termasuk opsi **`Lainnya`** yang membuka kolom isian manual tersendiri.
 4. **Data Demografi Responden:** Field **Jenis Kelamin** (`Laki-laki` / `Perempuan`) dan **Generasi Usia** (`Gen Z`, `Milenial`, `Gen X`, `Baby Boomer / Lansia`) wajib diisi pada Rencana Kunjungan dan Daftar Hadir Tamu agar grafik demografi responden pada halaman **Survei IKM** terisi secara otomatis saat tamu menyelesaikan survei.
 

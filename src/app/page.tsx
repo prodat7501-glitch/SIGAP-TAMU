@@ -77,9 +77,7 @@ function getWitaClockInfo(): {
 }
 
 function getOfficialTargetParam(off: OfficialRecord): string {
-  return off.id_pejabat.toUpperCase() === 'PIM-01'
-    ? 'Pimpinan Instansi'
-    : `${off.nama_pejabat} (${off.jabatan})`;
+  return `${off.nama_pejabat} (${off.jabatan})`;
 }
 
 const FALLBACK_STATS: PublicDashboardStats = {

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { updatePlannedVisitStatus } from '@/lib/gas-api';
+import { ModernSelect } from '@/components/ModernSelect';
 import {
   buildPlannedVisitWhatsAppUrl,
   formatPlanDateIndo,
@@ -449,18 +450,17 @@ export function PlannedVisitsList({
                       Usulan Jam Pengganti{' '}
                       <span className="text-[#78716C] font-normal">(Opsional)</span>
                     </label>
-                    <select
+                    <ModernSelect
+                      size="sm"
+                      searchable={false}
                       value={proposedTime}
-                      onChange={(e) => setProposedTime(e.target.value)}
-                      className="sigap-input text-xs bg-white"
-                    >
-                      <option value="">-- Pilih Jam (Opsional) --</option>
-                      {TIME_SLOTS.map((slot) => (
-                        <option key={slot} value={slot}>
-                          Pukul {slot} WITA
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setProposedTime}
+                      placeholder="-- Pilih Jam (Opsional) --"
+                      options={TIME_SLOTS.map((slot) => ({
+                        value: slot,
+                        label: `Pukul ${slot} WITA`,
+                      }))}
+                    />
                   </div>
                 </div>
 
@@ -525,23 +525,28 @@ export function PlannedVisitsList({
                   <label className="text-xs font-semibold text-[#292524] block">
                     Pejabat / Bidang Tujuan
                   </label>
-                  <select
+                  <ModernSelect
+                    size="sm"
+                    searchable
+                    allowEmptySelection={false}
+                    searchPlaceholder="Cari nama pejabat tujuan..."
                     value={routeTarget}
-                    onChange={(e) => setRouteTarget(e.target.value)}
-                    className="sigap-input text-xs bg-white"
-                  >
-                    {officials.map((o) => (
-                      <option
-                        key={o.id_pejabat}
-                        value={`${o.nama_pejabat} (${o.jabatan})`}
-                      >
-                        {o.nama_pejabat} — {o.jabatan}
-                      </option>
-                    ))}
-                    <option value={CUSTOM_ROUTE_VALUE}>
-                      Lainnya (Sebutkan nama / tujuan secara manual)
-                    </option>
-                  </select>
+                    onChange={setRouteTarget}
+                    options={[
+                      ...officials.map((o) => ({
+                        value: `${o.nama_pejabat} (${o.jabatan})`,
+                        label: o.nama_pejabat,
+                        description: o.jabatan,
+                        keywords: `${o.id_pejabat} ${o.nama_pejabat} ${o.jabatan}`,
+                      })),
+                      {
+                        value: CUSTOM_ROUTE_VALUE,
+                        label: 'Lainnya',
+                        description: 'Sebutkan nama / tujuan secara manual',
+                        keywords: 'lainnya manual',
+                      },
+                    ]}
+                  />
                 </div>
 
                 {routeTarget === CUSTOM_ROUTE_VALUE && (

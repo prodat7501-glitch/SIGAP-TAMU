@@ -13,6 +13,7 @@ import {
   FaceCaptureCamera,
   type CapturedSelfie,
 } from '@/components/FaceCaptureCamera';
+import { ModernSelect } from '@/components/ModernSelect';
 import { SelectedOfficialCard } from '@/components/SelectedOfficialCard';
 import { submitGuestCheckIn } from '@/lib/gas-api';
 import {
@@ -48,41 +49,41 @@ export function GuestbookForm({
     pimpinan?.status_kehadiran || 'ADA_DI_KANTOR';
 
   const targetOptions = useMemo(() => {
-    const primaryLabel = pimpinan
-      ? `${pimpinan.nama_pejabat} — ${pimpinan.jabatan}`
-      : 'Pimpinan Instansi';
-
     const list =
       officials.length > 0
         ? officials.map((o) => ({
             id: o.id_pejabat,
-            value:
-              o.id_pejabat.toUpperCase() === 'PIM-01'
-                ? 'Pimpinan Instansi'
-                : `${o.nama_pejabat} (${o.jabatan})`,
-            label:
-              o.id_pejabat.toUpperCase() === 'PIM-01'
-                ? `Pimpinan Instansi (${o.nama_pejabat})`
-                : `${o.nama_pejabat} — ${o.jabatan}`,
+            value: `${o.nama_pejabat} (${o.jabatan})`,
+            label: o.nama_pejabat,
+            description: o.jabatan,
+            keywords: `${o.id_pejabat} ${o.nama_pejabat} ${o.jabatan}`,
             isPrimary: o.id_pejabat.toUpperCase() === 'PIM-01',
           }))
         : [
             {
               id: 'PIM-01',
-              value: 'Pimpinan Instansi',
-              label: primaryLabel,
+              value: pimpinan
+                ? `${pimpinan.nama_pejabat} (${pimpinan.jabatan})`
+                : 'Pimpinan Instansi (Kepala Kantor)',
+              label: pimpinan ? pimpinan.nama_pejabat : 'Pimpinan Instansi',
+              description: pimpinan ? pimpinan.jabatan : 'Kepala Kantor',
+              keywords: 'PIM-01 Pimpinan',
               isPrimary: true,
             },
             {
               id: 'SEK-01',
-              value: 'Sekretaris Instansi',
-              label: 'Sekretaris Instansi — Sekretariat & Protokol',
+              value: 'Sekretaris Instansi (Sekretariat & Protokol)',
+              label: 'Sekretaris Instansi',
+              description: 'Sekretariat & Protokol',
+              keywords: 'SEK-01 Sekretaris',
               isPrimary: false,
             },
             {
               id: 'BID-01',
-              value: 'Kepala Bagian Umum',
-              label: 'Kepala Bagian Umum — Bagian Umum & Tata Usaha',
+              value: 'Kepala Bagian Umum (Bagian Umum & Tata Usaha)',
+              label: 'Kepala Bagian Umum',
+              description: 'Bagian Umum & Tata Usaha',
+              keywords: 'BID-01 Umum',
               isPrimary: false,
             },
           ];
@@ -115,7 +116,14 @@ export function GuestbookForm({
     return () => clearInterval(timer);
   }, []);
 
-  const isTargetingLeader = tujuanPejabat === 'Pimpinan Instansi';
+  const primaryOfficial =
+    officials.find((o) => o.id_pejabat.toUpperCase() === 'PIM-01') || pimpinan;
+
+  const isTargetingLeader =
+    tujuanPejabat === 'Pimpinan Instansi' ||
+    (primaryOfficial !== null &&
+      tujuanPejabat ===
+        `${primaryOfficial.nama_pejabat} (${primaryOfficial.jabatan})`);
 
   const finalTujuan =
     tujuanPejabat === 'LAINNYA' ? tujuanLainnya.trim() : tujuanPejabat;
@@ -327,20 +335,18 @@ export function GuestbookForm({
               >
                 Generasi Usia <span className="text-[#B91C1C]">*</span>
               </label>
-              <select
+              <ModernSelect
                 id="gb_generasi"
                 required
+                searchable={false}
                 value={generasiUsia}
-                onChange={(e) => setGenerasiUsia(e.target.value)}
-                className="sigap-input bg-white"
-              >
-                <option value="">-- Pilih Generasi Usia --</option>
-                {GENERASI_USIA_OPTIONS.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setGenerasiUsia}
+                placeholder="-- Pilih Generasi Usia --"
+                options={GENERASI_USIA_OPTIONS.map((g) => ({
+                  value: g.value,
+                  label: g.label,
+                }))}
+              />
             </div>
           </div>
         </div>
@@ -365,21 +371,29 @@ export function GuestbookForm({
                 Pejabat / Bidang yang Dituju{' '}
                 <span className="text-[#B91C1C]">*</span>
               </label>
-              <select
+              <ModernSelect
                 id="tujuan_pejabat"
                 required
+                searchable
+                searchPlaceholder="Cari nama pejabat atau jabatan..."
                 value={tujuanPejabat}
-                onChange={(e) => setTujuanPejabat(e.target.value)}
-                className="sigap-input bg-white"
-              >
-                <option value="">-- Pilih --</option>
-                {targetOptions.map((opt) => (
-                  <option key={opt.id} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-                <option value="LAINNYA">Lainnya (Sebutkan secara manual)</option>
-              </select>
+                onChange={setTujuanPejabat}
+                placeholder="-- Pilih --"
+                options={[
+                  ...targetOptions.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                    description: opt.description,
+                    keywords: opt.keywords,
+                  })),
+                  {
+                    value: 'LAINNYA',
+                    label: 'Lainnya',
+                    description: 'Sebutkan pejabat atau bagian secara manual',
+                    keywords: 'lainnya manual bagian lain',
+                  },
+                ]}
+              />
               <SelectedOfficialCard
                 officials={officials}
                 selectedValue={tujuanPejabat}
@@ -451,26 +465,20 @@ export function GuestbookForm({
             >
               Maksud Kunjungan <span className="text-[#B91C1C]">*</span>
             </label>
-            <div className="relative">
-              <MessageSquare
-                className="w-4 h-4 text-[#7F1D1D] absolute left-3 top-1/2 -translate-y-1/2"
-                strokeWidth={1.75}
-              />
-              <select
-                id="kategori_keperluan"
-                required
-                value={kategoriKeperluan}
-                onChange={(e) => setKategoriKeperluan(e.target.value)}
-                className="sigap-input pl-10 bg-white"
-              >
-                <option value="">-- Pilih --</option>
-                {MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <ModernSelect
+              id="kategori_keperluan"
+              required
+              searchable
+              searchPlaceholder="Cari maksud kunjungan..."
+              value={kategoriKeperluan}
+              onChange={(val) => setKategoriKeperluan(val)}
+              placeholder="-- Pilih --"
+              leftIcon={<MessageSquare className="w-4 h-4 text-[#7F1D1D]" strokeWidth={1.75} />}
+              options={MAKSUD_KUNJUNGAN_OPTIONS.map((opt) => ({
+                value: opt,
+                label: opt,
+              }))}
+            />
             {kategoriKeperluan === 'Lainnya' && (
               <input
                 type="text"

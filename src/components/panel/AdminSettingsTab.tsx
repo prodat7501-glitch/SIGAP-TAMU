@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { OfficialAvatar } from '@/components/OfficialAvatar';
+import { ModernSelect } from '@/components/ModernSelect';
 import {
   fetchUsersInternal,
   manageInternalUser,
@@ -733,10 +734,13 @@ export function AdminSettingsTab({
                 <label className="block text-[11px] font-semibold text-[#292524]">
                   Peran / Hak Akses <span className="text-[#B91C1C]">*</span>
                 </label>
-                <select
+                <ModernSelect
+                  size="sm"
+                  searchable={false}
+                  allowEmptySelection={false}
                   value={rolePetugas}
-                  onChange={(e) => {
-                    const nextRole = e.target.value as InternalRole;
+                  onChange={(val) => {
+                    const nextRole = val as InternalRole;
                     setRolePetugas(nextRole);
                     if (
                       nextRole !== 'PIMPINAN' &&
@@ -745,24 +749,34 @@ export function AdminSettingsTab({
                       setTautanPejabatId('');
                     }
                   }}
-                  className="sigap-input text-xs bg-white"
-                >
-                  <option value="PIMPINAN">
-                    Pimpinan / Komisioner (Hanya tamu sendiri)
-                  </option>
-                  <option value="PEJABAT">
-                    Pejabat / Kasubbag / Bendahara (Hanya tamu sendiri)
-                  </option>
-                  <option value="SEKRETARIS">
-                    Sekretaris (Hanya semua tamu jajaran Pimpinan)
-                  </option>
-                  <option value="RESEPSIONIS">
-                    Front Office / Resepsionis (Semua tamu &amp; arahkan tujuan)
-                  </option>
-                  <option value="SUPER_ADMIN">
-                    Super Admin (Akses penuh sistem)
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: 'PIMPINAN',
+                      label: 'Pimpinan / Komisioner',
+                      description: 'Hanya melihat tamu sendiri',
+                    },
+                    {
+                      value: 'PEJABAT',
+                      label: 'Pejabat / Kasubbag / Bendahara',
+                      description: 'Hanya melihat tamu sendiri',
+                    },
+                    {
+                      value: 'SEKRETARIS',
+                      label: 'Sekretaris',
+                      description: 'Hanya semua tamu jajaran Pimpinan',
+                    },
+                    {
+                      value: 'RESEPSIONIS',
+                      label: 'Front Office / Resepsionis',
+                      description: 'Semua tamu & arahkan tujuan',
+                    },
+                    {
+                      value: 'SUPER_ADMIN',
+                      label: 'Super Admin',
+                      description: 'Akses penuh sistem',
+                    },
+                  ]}
+                />
               </div>
 
               {(rolePetugas === 'PIMPINAN' || rolePetugas === 'PEJABAT') && (
@@ -771,11 +785,14 @@ export function AdminSettingsTab({
                     Tautkan ke Pejabat Tujuan{' '}
                     <span className="text-[#B91C1C]">*</span>
                   </label>
-                  <select
+                  <ModernSelect
+                    size="sm"
                     required
+                    searchable
+                    searchPlaceholder="Cari ID atau nama pejabat..."
+                    placeholder="-- Pilih Pejabat yang Ditautkan --"
                     value={tautanPejabatId}
-                    onChange={(e) => {
-                      const pickedId = e.target.value;
+                    onChange={(pickedId) => {
                       setTautanPejabatId(pickedId);
                       const foundOff = officials.find(
                         (o) => o.id_pejabat === pickedId
@@ -784,15 +801,14 @@ export function AdminSettingsTab({
                         setNamaPetugas(foundOff.nama_pejabat);
                       }
                     }}
-                    className="sigap-input text-xs bg-white"
-                  >
-                    <option value="">-- Pilih Pejabat yang Ditautkan --</option>
-                    {officials.map((o) => (
-                      <option key={o.id_pejabat} value={o.id_pejabat}>
-                        [{o.id_pejabat}] {o.nama_pejabat} — {o.jabatan}
-                      </option>
-                    ))}
-                  </select>
+                    options={officials.map((o) => ({
+                      value: o.id_pejabat,
+                      label: o.nama_pejabat,
+                      description: o.jabatan,
+                      badge: o.id_pejabat,
+                      keywords: `${o.id_pejabat} ${o.nama_pejabat} ${o.jabatan}`,
+                    }))}
+                  />
                 </div>
               )}
 

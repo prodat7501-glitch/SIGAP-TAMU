@@ -38,7 +38,10 @@
   - Setiap klik tombol edit/aksi (seperti **Ubah Profil & Foto**, **Ubah Akun / PIN**, **Catatan**, **Arahkan Tujuan**, atau tombol disposisi inline) otomatis menggulir halus langsung ke formulir isian, memfokuskan kolom input pertama, dan memberi kilas sorotan hangat; setelah tombol **Simpan** berhasil, tampilan otomatis kembali menggulir ke baris/kartu hasil pembaruan dengan kilas sorotan sehingga petugas tidak perlu menggulir manual naik-turun.
   - Setiap perpindahan menu atas, footer, navigasi bawah ponsel, maupun perpindahan tab Panel Internal (termasuk tombol pintasan **Status Kehadiran** di bar operasional) otomatis menggulir halus ke area konten tujuan.
 - **Aturan CSS Tailwind v4:**
-  - Seluruh class utilitas kustom (`.sigap-input`, `.sigap-card`, `.sigap-btn-primary`, `.sigap-btn-secondary`) wajib berada di dalam `@layer components` pada `src/app/globals.css` agar utilitas padding seperti `pl-10` untuk input berikon tidak tertimpa dan tidak menutupi teks *placeholder*.
+  - Seluruh class utilitas kustom (`.sigap-input`, `.sigap-card`, `.sigap-btn-primary`, `.sigap-btn-secondary`, `.sigap-dropdown-in`, `.sigap-scrollbar`) wajib berada di dalam `@layer components` pada `src/app/globals.css` agar utilitas padding seperti `pl-10` untuk input berikon tidak tertimpa dan tidak menutupi teks *placeholder*.
+- **Dropdown Modern Terpadu (`ModernSelect.tsx`):**
+  - Seluruh dropdown pada aplikasi (tujuan kunjungan, maksud kunjungan, generasi usia, jam kedatangan, pengarahan petugas, tautan pejabat, peran akun, dan pemilih tiket survei) menggunakan komponen kustom `ModernSelect` menggantikan `<select>` bawaan peramban yang memiliki sorotan biru sistem.
+  - Menampilkan panel mengambang halus berpalet Alabaster–Maroon–Charcoal, fitur pencarian cepat instan saat opsi banyak (> 7 item), tata letak dua baris (**Nama Lengkap** tebal + **Jabatan / Divisi** di bawahnya), serta opsi pejabat paling atas (Ketua/`PIM-01`) berformat seragam **`Nama — Jabatan`** tanpa label awalan *"Pimpinan Instansi (...)"*.
 
 ## 3. Tipografi & Ikonografi
 - **Font Heading:** `Plus Jakarta Sans` atau `Merriweather` (formal, tajam, institusional).

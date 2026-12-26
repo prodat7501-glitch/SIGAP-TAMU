@@ -13,9 +13,7 @@ interface TupoksiHelperProps {
 }
 
 function getOfficialOptionValue(off: OfficialRecord): string {
-  return off.id_pejabat.toUpperCase() === 'PIM-01'
-    ? 'Pimpinan Instansi'
-    : `${off.nama_pejabat} (${off.jabatan})`;
+  return `${off.nama_pejabat} (${off.jabatan})`;
 }
 
 export function TupoksiHelper({

@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { SplitLayoutShell } from '@/components/SplitLayoutShell';
+import { ModernSelect } from '@/components/ModernSelect';
 import { ThankYouBannerCard } from '@/components/ThankYouBannerCard';
 import {
   fetchPublicStatus,
@@ -883,24 +884,21 @@ function SurveiPageContent() {
                 </div>
 
                 {visits.length > 1 && (
-                  <select
+                  <ModernSelect
+                    size="sm"
+                    searchable={false}
+                    allowEmptySelection={false}
                     value={selectedVisit.kode_tiket}
-                    onChange={(e) => {
-                      const next = visits.find(
-                        (v) => v.kode_tiket === e.target.value
-                      );
+                    onChange={(val) => {
+                      const next = visits.find((v) => v.kode_tiket === val);
                       if (next) setSelectedVisit(next);
                     }}
-                    className="sigap-input text-xs bg-white"
-                  >
-                    {visits.map((v) => (
-                      <option key={v.kode_tiket} value={v.kode_tiket}>
-                        {formatIndonesianDateTime(v.waktu_masuk)} —{' '}
-                        {formatVisitCategory(v.kategori_keperluan)} (
-                        {v.tujuan_pejabat})
-                      </option>
-                    ))}
-                  </select>
+                    options={visits.map((v) => ({
+                      value: v.kode_tiket,
+                      label: `${formatIndonesianDateTime(v.waktu_masuk)} — ${formatVisitCategory(v.kategori_keperluan)}`,
+                      description: `Tujuan: ${v.tujuan_pejabat}`,
+                    }))}
+                  />
                 )}
 
                 <p className="text-sm text-[#44403C]">

@@ -22,6 +22,7 @@ import {
   updateGuestDisposition,
   updatePlannedVisitStatus,
 } from '@/lib/gas-api';
+import { ModernSelect } from '@/components/ModernSelect';
 import {
   buildPlannedVisitWhatsAppUrl,
   formatDurationBetween,
@@ -556,21 +557,18 @@ export function GuestDispositionList({
                           className="sigap-input text-xs bg-white"
                           aria-label="Usulan tanggal pengganti"
                         />
-                        <select
+                        <ModernSelect
+                          size="sm"
+                          searchable={false}
                           value={reschedulePlanTime}
-                          onChange={(e) =>
-                            setReschedulePlanTime(e.target.value)
-                          }
-                          className="sigap-input text-xs bg-white"
-                          aria-label="Usulan jam pengganti"
-                        >
-                          <option value="">-- Pilih Jam (Opsional) --</option>
-                          {RESCHEDULE_TIME_SLOTS.map((slot) => (
-                            <option key={slot} value={slot}>
-                              Pukul {slot} WITA
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setReschedulePlanTime}
+                          placeholder="-- Pilih Jam (Opsional) --"
+                          ariaLabel="Usulan jam pengganti"
+                          options={RESCHEDULE_TIME_SLOTS.map((slot) => ({
+                            value: slot,
+                            label: `Pukul ${slot} WITA`,
+                          }))}
+                        />
                       </div>
 
                       <textarea
@@ -918,23 +916,28 @@ export function GuestDispositionList({
                           <label className="text-xs font-semibold text-[#292524] block">
                             Pejabat / Bidang Tujuan
                           </label>
-                          <select
+                          <ModernSelect
+                            size="sm"
+                            searchable
+                            allowEmptySelection={false}
+                            searchPlaceholder="Cari nama pejabat tujuan..."
                             value={redirectTarget}
-                            onChange={(e) => setRedirectTarget(e.target.value)}
-                            className="sigap-input text-xs bg-white"
-                          >
-                            {officials.map((o) => (
-                              <option
-                                key={o.id_pejabat}
-                                value={`${o.nama_pejabat} (${o.jabatan})`}
-                              >
-                                {o.nama_pejabat} — {o.jabatan}
-                              </option>
-                            ))}
-                            <option value={CUSTOM_REDIRECT_VALUE}>
-                              Lainnya (Sebutkan nama / tujuan secara manual)
-                            </option>
-                          </select>
+                            onChange={setRedirectTarget}
+                            options={[
+                              ...officials.map((o) => ({
+                                value: `${o.nama_pejabat} (${o.jabatan})`,
+                                label: o.nama_pejabat,
+                                description: o.jabatan,
+                                keywords: `${o.id_pejabat} ${o.nama_pejabat} ${o.jabatan}`,
+                              })),
+                              {
+                                value: CUSTOM_REDIRECT_VALUE,
+                                label: 'Lainnya',
+                                description: 'Sebutkan nama / tujuan secara manual',
+                                keywords: 'lainnya manual',
+                              },
+                            ]}
+                          />
                         </div>
 
                         {redirectTarget === CUSTOM_REDIRECT_VALUE && (

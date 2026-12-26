@@ -178,6 +178,29 @@ body {
   .sigap-focus-flash {
     animation: sigapFocusFlash 1.5s ease-out;
   }
+
+  /* Dropdown Panel Modern Animation & Warm Scrollbar */
+  .sigap-dropdown-in {
+    animation: sigapDropdownIn 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sigap-scrollbar::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sigap-scrollbar::-webkit-scrollbar-track {
+    background: #FAF9F6;
+    border-radius: 9999px;
+  }
+
+  .sigap-scrollbar::-webkit-scrollbar-thumb {
+    background: #D6D3D1;
+    border-radius: 9999px;
+  }
+
+  .sigap-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #A8A29E;
+  }
 }
 
 @keyframes sigapFocusFlash {
@@ -206,6 +229,17 @@ body {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes sigapDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -252,7 +286,8 @@ body {
   .sigap-panel-alert::after,
   .sigap-presence-spotlight,
   .sigap-spotlight-fade,
-  .sigap-focus-flash {
+  .sigap-focus-flash,
+  .sigap-dropdown-in {
     animation: none !important;
   }
 }
