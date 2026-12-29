@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   BookOpenCheck,
   Building,
   Calendar,
@@ -23,6 +24,8 @@ import {
   updatePlannedVisitStatus,
 } from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
+import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
+import { getGuestHistorySummary } from '@/lib/guest-history';
 import {
   buildPlannedVisitWhatsAppUrl,
   formatDurationBetween,
@@ -46,6 +49,7 @@ interface GuestDispositionListProps {
   token: string;
   guests: FullGuestRecord[];
   approvedPlans?: FullPlannedVisitRecord[];
+  allPlans?: FullPlannedVisitRecord[];
   officials: OfficialRecord[];
   canRouteAll?: boolean;
   onRefresh: () => void;
@@ -77,10 +81,12 @@ export function GuestDispositionList({
   token,
   guests,
   approvedPlans = [],
+  allPlans,
   officials,
   canRouteAll = false,
   onRefresh,
 }: GuestDispositionListProps) {
+  const historyPlans = allPlans || approvedPlans;
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [onlyToday, setOnlyToday] = useState<boolean>(true);
   const [onlyLeader, setOnlyLeader] = useState<boolean>(false);
@@ -408,6 +414,12 @@ export function GuestDispositionList({
           <div className="space-y-3">
             {filteredApprovedPlans.map((plan) => {
               const isSavingPlan = savingPlanCode === plan.kode_rencana;
+              const planHistory = getGuestHistorySummary(
+                plan,
+                guests,
+                historyPlans,
+                plan.kode_rencana
+              );
               return (
                 <article
                   key={plan.kode_rencana}
@@ -470,6 +482,8 @@ export function GuestDispositionList({
                   <div className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-3 text-xs sm:text-sm text-[#292524]">
                     {plan.maksud_tujuan}
                   </div>
+
+                  <GuestHistoryBadge history={planHistory} />
 
                   <div className="pt-2.5 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -546,6 +560,22 @@ export function GuestDispositionList({
                           <X className="w-4 h-4" strokeWidth={1.75} />
                         </button>
                       </div>
+
+                      {planHistory.rescheduleCount > 0 && (
+                        <div className="rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-2.5 flex items-start gap-2 text-xs text-[#92400E]">
+                          <AlertTriangle
+                            className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]"
+                            strokeWidth={2}
+                          />
+                          <span>
+                            <strong>Pengingat:</strong> Tamu ini sudah pernah
+                            diminta menjadwalkan ulang{' '}
+                            <strong>{planHistory.rescheduleCount}×</strong>{' '}
+                            sebelumnya. Pertimbangkan memprioritaskan penerimaan
+                            tamu ini.
+                          </span>
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <input
@@ -652,6 +682,12 @@ export function GuestDispositionList({
             );
             const isSaving = savingTicket === guest.kode_tiket;
             const isEditing = activeActionTicket === guest.kode_tiket;
+            const guestHistory = getGuestHistorySummary(
+              guest,
+              guests,
+              historyPlans,
+              guest.kode_tiket
+            );
 
             return (
               <article
@@ -793,6 +829,8 @@ export function GuestDispositionList({
                         <strong>Catatan Disposisi:</strong> {guest.catatan_pimpinan}
                       </div>
                     )}
+
+                    <GuestHistoryBadge history={guestHistory} />
                   </div>
                 </div>
 
@@ -962,6 +1000,26 @@ export function GuestDispositionList({
                         )}
                       </div>
                     )}
+
+                    {actionMode === 'DITOLAK_JADWAL_ULANG' &&
+                      guestHistory.rescheduleCount > 0 && (
+                        <div className="rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-2.5 flex items-start gap-2 text-xs text-[#92400E]">
+                          <AlertTriangle
+                            className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]"
+                            strokeWidth={2}
+                          />
+                          <span>
+                            <strong>Pengingat Sebelum Menjadwalkan Ulang:</strong>{' '}
+                            Tamu ini sudah pernah diminta menjadwalkan ulang{' '}
+                            <strong>{guestHistory.rescheduleCount}×</strong>{' '}
+                            sebelumnya
+                            {guestHistory.lastRescheduleDateLabel
+                              ? ` (terakhir ${guestHistory.lastRescheduleDateLabel})`
+                              : ''}
+                            . Pertimbangkan memprioritaskan penerimaan hari ini.
+                          </span>
+                        </div>
+                      )}
 
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-[#292524] block">

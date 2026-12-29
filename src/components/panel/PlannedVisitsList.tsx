@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {
+  AlertTriangle,
   Building,
   Calendar,
   CalendarClock,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import { updatePlannedVisitStatus } from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
+import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
+import { getGuestHistorySummary } from '@/lib/guest-history';
 import {
   buildPlannedVisitWhatsAppUrl,
   formatPlanDateIndo,
@@ -25,6 +28,7 @@ import {
 } from '@/lib/formatters';
 import { scrollToElement } from '@/lib/scroll-focus';
 import type {
+  FullGuestRecord,
   FullPlannedVisitRecord,
   OfficialRecord,
   PlannedVisitStatus,
@@ -33,6 +37,7 @@ import type {
 interface PlannedVisitsListProps {
   token: string;
   plans: FullPlannedVisitRecord[];
+  allGuests?: FullGuestRecord[];
   officials?: OfficialRecord[];
   canRouteAll?: boolean;
   canApprovePlan?: boolean;
@@ -61,6 +66,7 @@ const TIME_SLOTS = [
 export function PlannedVisitsList({
   token,
   plans,
+  allGuests = [],
   officials = [],
   canRouteAll = false,
   canApprovePlan = true,
@@ -224,6 +230,12 @@ export function PlannedVisitsList({
       {plans.map((p) => {
         const meta = PLAN_STATUS_META[p.status_rencana] || PLAN_STATUS_META.TERJADWAL;
         const isSaving = savingCode === p.kode_rencana;
+        const history = getGuestHistorySummary(
+          p,
+          allGuests,
+          plans,
+          p.kode_rencana
+        );
         const showNotifyBanner =
           readyNotify && readyNotify.kode === p.kode_rencana && p.no_whatsapp;
 
@@ -294,6 +306,8 @@ export function PlannedVisitsList({
             <div className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] p-3 text-xs sm:text-sm text-[#292524]">
               {p.maksud_tujuan}
             </div>
+
+            <GuestHistoryBadge history={history} />
 
             {p.catatan_petugas && (
               <div
@@ -430,6 +444,25 @@ export function PlannedVisitsList({
                     <X className="w-4 h-4" strokeWidth={1.75} />
                   </button>
                 </div>
+
+                {history.rescheduleCount > 0 && (
+                  <div className="rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-2.5 flex items-start gap-2 text-xs text-[#92400E]">
+                    <AlertTriangle
+                      className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]"
+                      strokeWidth={2}
+                    />
+                    <span>
+                      <strong>Pengingat Sebelum Menjadwalkan Ulang:</strong> Tamu ini
+                      sudah pernah diminta menjadwalkan ulang{' '}
+                      <strong>{history.rescheduleCount}×</strong> sebelumnya
+                      {history.lastRescheduleDateLabel
+                        ? ` (terakhir ${history.lastRescheduleDateLabel})`
+                        : ''}
+                      . Pastikan alasan penyesuaian sangat jelas agar tamu tetap merasa
+                      dihargai.
+                    </span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">

@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Eye,
   EyeOff,
+  History,
   KeyRound,
   Loader2,
   LogOut,
@@ -24,9 +25,11 @@ import { scrollToElement, scrollToTop } from '@/lib/scroll-focus';
 import { LeaderStatusControl } from '@/components/panel/LeaderStatusControl';
 import { GuestDispositionList } from '@/components/panel/GuestDispositionList';
 import { PlannedVisitsList } from '@/components/panel/PlannedVisitsList';
+import { GuestHistoryTab } from '@/components/panel/GuestHistoryTab';
 import { AnalyticsReportTab } from '@/components/panel/AnalyticsReportTab';
 import { AdminSettingsTab } from '@/components/panel/AdminSettingsTab';
 import { ChangePinModal } from '@/components/panel/ChangePinModal';
+import { buildVisitorHistoryDirectory } from '@/lib/guest-history';
 import { GuestbookForm } from '@/components/GuestbookForm';
 import { DigitalVisitorPass } from '@/components/DigitalVisitorPass';
 import type {
@@ -42,7 +45,13 @@ interface StoredSession {
   user: InternalUser;
 }
 
-type PanelTab = 'antrean' | 'rencana' | 'bantu_input' | 'laporan' | 'pengaturan';
+type PanelTab =
+  | 'antrean'
+  | 'rencana'
+  | 'riwayat'
+  | 'bantu_input'
+  | 'laporan'
+  | 'pengaturan';
 
 export default function InternalPanelPage() {
   const [session, setSession] = useState<StoredSession | null>(null);
@@ -311,6 +320,12 @@ export default function InternalPanelPage() {
   );
   const queueBadgeCount =
     (dashboard?.statistik?.menunggu_hari_ini || 0) + approvedPlans.length;
+  const rescheduledVisitorsCount = dashboard
+    ? buildVisitorHistoryDirectory(
+        dashboard.daftar_tamu || [],
+        dashboard.daftar_rencana || []
+      ).filter((v) => v.rescheduleCount > 0).length
+    : 0;
 
   return (
     <SplitLayoutShell
@@ -437,6 +452,27 @@ export default function InternalPanelPage() {
             )}
           </button>
 
+          <button
+            type="button"
+            onClick={() => handleSelectTab('riwayat')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              activeTab === 'riwayat'
+                ? 'bg-[#7F1D1D] text-white border-[#7F1D1D]'
+                : 'bg-white text-[#44403C] border-[#E7E5E4] hover:bg-[#FAF9F6]'
+            }`}
+          >
+            <History className="w-4 h-4" strokeWidth={1.75} />
+            <span>Riwayat Tamu</span>
+            {rescheduledVisitorsCount > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded bg-[#B45309] text-white text-[10px] font-bold"
+                title="Jumlah tamu yang pernah diminta menjadwalkan ulang"
+              >
+                {rescheduledVisitorsCount}
+              </span>
+            )}
+          </button>
+
           {canAssistInput && (
             <button
               type="button"
@@ -504,6 +540,7 @@ export default function InternalPanelPage() {
                 token={session.token}
                 guests={dashboard.daftar_tamu}
                 approvedPlans={approvedPlans}
+                allPlans={dashboard.daftar_rencana || []}
                 officials={dashboard.daftar_pejabat}
                 canRouteAll={isFullAccess}
                 onRefresh={() => void loadDashboard(session.token)}
@@ -514,10 +551,18 @@ export default function InternalPanelPage() {
               <PlannedVisitsList
                 token={session.token}
                 plans={dashboard.daftar_rencana || []}
+                allGuests={dashboard.daftar_tamu}
                 officials={dashboard.daftar_pejabat}
                 canRouteAll={isFullAccess}
                 canApprovePlan={canApprovePlan}
                 onRefresh={() => void loadDashboard(session.token)}
+              />
+            )}
+
+            {activeTab === 'riwayat' && (
+              <GuestHistoryTab
+                guests={dashboard.daftar_tamu}
+                plans={dashboard.daftar_rencana || []}
               />
             )}
 

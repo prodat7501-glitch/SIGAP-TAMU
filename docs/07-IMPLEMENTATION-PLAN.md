@@ -22,8 +22,9 @@
 - **Panel Internal (`/panel`):**
   - `src/app/panel/page.tsx` — Login PIN, banner cakupan akses sesuai role, tombol **Ubah PIN** mandiri (`ChangePinModal.tsx`), dan navigasi tab berbasis peran.
   - `src/components/panel/LeaderStatusControl.tsx` — Kontrol kehadiran per pejabat (sesuai cakupan role).
-  - `src/components/panel/GuestDispositionList.tsx` — Daftar disposisi & pengarahan tujuan tamu (`Arahkan / Alihkan Tujuan` untuk Front Office & Super Admin).
-  - `src/components/panel/PlannedVisitsList.tsx` — Persetujuan, penjadwalan ulang, dan pengarahan tujuan rencana kunjungan.
+  - `src/components/panel/GuestDispositionList.tsx` — Daftar disposisi & pengarahan tujuan tamu (`Arahkan / Alihkan Tujuan` untuk Front Office & Super Admin) beserta lencana riwayat tamu & peringatan *reschedule*.
+  - `src/components/panel/PlannedVisitsList.tsx` — Persetujuan, penjadwalan ulang (dengan pengingat bila tamu pernah di-*reschedule*), dan pengarahan tujuan rencana kunjungan.
+  - `src/components/panel/GuestHistoryTab.tsx` & `src/components/panel/GuestHistoryBadge.tsx` + `src/lib/guest-history.ts` — Tab **Riwayat Tamu** (rekap pengunjung unik, filter *Pernah Dijadwalkan Ulang* / *Pernah Diterima* / *Tamu Berulang*) serta komponen peringatan & linimasa riwayat pada kartu antrean/rencana.
   - `src/components/panel/AnalyticsReportTab.tsx` — Rekap analitik internal & ekspor CSV / cetak laporan.
   - `src/components/panel/AdminSettingsTab.tsx` — Khusus `SUPER_ADMIN`: CRUD master pejabat (Nama, NIP, Jabatan, Tupoksi, upload Foto Drive, tampil dashboard) & CRUD akun internal tertaut `id_pejabat`.
 
