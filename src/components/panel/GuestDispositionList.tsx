@@ -12,6 +12,7 @@ import {
   Clock,
   Forward,
   Loader2,
+  Lock,
   LogOut,
   MessageCircle,
   Search,
@@ -19,10 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {
-  updateGuestDisposition,
-  updatePlannedVisitStatus,
-} from '@/lib/gas-api';
+import { updateGuestDisposition } from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
 import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
 import { getGuestHistorySummary } from '@/lib/guest-history';
@@ -57,24 +55,6 @@ interface GuestDispositionListProps {
 
 const CUSTOM_REDIRECT_VALUE = 'LAINNYA';
 
-const RESCHEDULE_TIME_SLOTS = [
-  '08:00',
-  '08:30',
-  '09:00',
-  '09:30',
-  '10:00',
-  '10:30',
-  '11:00',
-  '11:30',
-  '13:00',
-  '13:30',
-  '14:00',
-  '14:30',
-  '15:00',
-  '15:30',
-  '16:00',
-];
-
 type StatusFilter = 'ALL' | VisitStatus;
 
 export function GuestDispositionList({
@@ -91,11 +71,6 @@ export function GuestDispositionList({
   const [onlyToday, setOnlyToday] = useState<boolean>(true);
   const [onlyLeader, setOnlyLeader] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [savingPlanCode, setSavingPlanCode] = useState<string | null>(null);
-  const [reschedulePlanCode, setReschedulePlanCode] = useState<string | null>(null);
-  const [reschedulePlanDate, setReschedulePlanDate] = useState<string>('');
-  const [reschedulePlanTime, setReschedulePlanTime] = useState<string>('');
-  const [reschedulePlanReason, setReschedulePlanReason] = useState<string>('');
 
   const [activeActionTicket, setActiveActionTicket] = useState<string | null>(null);
   const [actionMode, setActionMode] = useState<VisitStatus>('DISETUJUI_MASUK');
@@ -196,61 +171,6 @@ export function GuestDispositionList({
       return true;
     });
   }, [approvedPlans, officials, onlyLeader, searchQuery, statusFilter]);
-
-  const openApprovedPlanReschedule = (kodeRencana: string) => {
-    setErrorMsg(null);
-    setReschedulePlanCode(kodeRencana);
-    setReschedulePlanDate('');
-    setReschedulePlanTime('');
-    setReschedulePlanReason('');
-    scrollToElement(`approved-reschedule-${kodeRencana}`, {
-      block: 'center',
-      focusInput: true,
-      flash: true,
-      delayMs: 60,
-    });
-  };
-
-  const handleMarkPlanReschedule = async (kodeRencana: string) => {
-    setSavingPlanCode(kodeRencana);
-    setErrorMsg(null);
-    const parts: string[] = [];
-    if (reschedulePlanDate) {
-      const ds = formatPlanDateIndo(reschedulePlanDate);
-      parts.push(
-        reschedulePlanTime
-          ? `Usulan jadwal pengganti: ${ds}, Pukul ${reschedulePlanTime} WITA.`
-          : `Usulan tanggal pengganti: ${ds}.`
-      );
-    } else if (reschedulePlanTime) {
-      parts.push(`Usulan jam pengganti: Pukul ${reschedulePlanTime} WITA.`);
-    }
-    if (reschedulePlanReason.trim()) {
-      parts.push(reschedulePlanReason.trim());
-    }
-    const finalNote =
-      parts.join(' ') ||
-      'Mohon maaf, jadwal perlu disesuaikan ulang. Silakan ajukan jadwal pengganti melalui aplikasi SIGAP TAMU.';
-
-    try {
-      await updatePlannedVisitStatus({
-        token,
-        kode_rencana: kodeRencana,
-        status_rencana: 'JADWAL_ULANG',
-        catatan_petugas: finalNote,
-      });
-      setReschedulePlanCode(null);
-      onRefresh();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memperbarui status rencana kunjungan.'
-      );
-    } finally {
-      setSavingPlanCode(null);
-    }
-  };
 
   const openDispositionForm = (guest: FullGuestRecord, mode: VisitStatus) => {
     setErrorMsg(null);
@@ -413,7 +333,6 @@ export function GuestDispositionList({
 
           <div className="space-y-3">
             {filteredApprovedPlans.map((plan) => {
-              const isSavingPlan = savingPlanCode === plan.kode_rencana;
               const planHistory = getGuestHistorySummary(
                 plan,
                 guests,
@@ -514,6 +433,13 @@ export function GuestDispositionList({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-[#F5F5F4] text-[#57534E] border border-[#E7E5E4]"
+                        title="Jadwal telah disetujui dan terkunci agar tidak terjadi perubahan ganda."
+                      >
+                        <Lock className="w-3 h-3 text-[#78716C]" strokeWidth={1.75} />
+                        <span>Persetujuan terkunci</span>
+                      </span>
                       <Link
                         href={`/buku-tamu?rencana=${encodeURIComponent(
                           plan.kode_rencana
@@ -526,117 +452,8 @@ export function GuestDispositionList({
                         />
                         <span>Proses Daftar Hadir</span>
                       </Link>
-                      <button
-                        type="button"
-                        disabled={isSavingPlan}
-                        onClick={() =>
-                          openApprovedPlanReschedule(plan.kode_rencana)
-                        }
-                        className="sigap-btn-secondary text-xs py-1.5 px-3"
-                      >
-                        {isSavingPlan ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <span>Jadwalkan Ulang</span>
-                        )}
-                      </button>
                     </div>
                   </div>
-
-                  {reschedulePlanCode === plan.kode_rencana && (
-                    <div
-                      id={`approved-reschedule-${plan.kode_rencana}`}
-                      className="rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 p-3.5 space-y-2.5 scroll-mt-24"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-[#7F1D1D]">
-                          Alasan &amp; Usulan Penjadwalan Ulang
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setReschedulePlanCode(null)}
-                          className="text-[#78716C] hover:text-[#1C1917] cursor-pointer"
-                        >
-                          <X className="w-4 h-4" strokeWidth={1.75} />
-                        </button>
-                      </div>
-
-                      {planHistory.rescheduleCount > 0 && (
-                        <div className="rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-2.5 flex items-start gap-2 text-xs text-[#92400E]">
-                          <AlertTriangle
-                            className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]"
-                            strokeWidth={2}
-                          />
-                          <span>
-                            <strong>Pengingat:</strong> Tamu ini sudah pernah
-                            diminta menjadwalkan ulang{' '}
-                            <strong>{planHistory.rescheduleCount}×</strong>{' '}
-                            sebelumnya. Pertimbangkan memprioritaskan penerimaan
-                            tamu ini.
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <input
-                          type="date"
-                          value={reschedulePlanDate}
-                          onChange={(e) =>
-                            setReschedulePlanDate(e.target.value)
-                          }
-                          className="sigap-input text-xs bg-white"
-                          aria-label="Usulan tanggal pengganti"
-                        />
-                        <ModernSelect
-                          size="sm"
-                          searchable={false}
-                          value={reschedulePlanTime}
-                          onChange={setReschedulePlanTime}
-                          placeholder="-- Pilih Jam (Opsional) --"
-                          ariaLabel="Usulan jam pengganti"
-                          options={RESCHEDULE_TIME_SLOTS.map((slot) => ({
-                            value: slot,
-                            label: `Pukul ${slot} WITA`,
-                          }))}
-                        />
-                      </div>
-
-                      <textarea
-                        rows={2}
-                        value={reschedulePlanReason}
-                        onChange={(e) =>
-                          setReschedulePlanReason(e.target.value)
-                        }
-                        placeholder="Tuliskan alasan dan usulan jadwal pengganti untuk tamu..."
-                        className="sigap-input text-xs bg-white"
-                      />
-
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setReschedulePlanCode(null)}
-                          className="sigap-btn-secondary text-xs py-1 px-3"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          type="button"
-                          disabled={
-                            isSavingPlan ||
-                            reschedulePlanReason.trim().length < 3
-                          }
-                          onClick={() =>
-                            void handleMarkPlanReschedule(plan.kode_rencana)
-                          }
-                          className="sigap-btn-primary text-xs py-1 px-3"
-                        >
-                          {isSavingPlan
-                            ? 'Menyimpan...'
-                            : 'Simpan Jadwal Ulang'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </article>
               );
             })}
@@ -836,8 +653,9 @@ export function GuestDispositionList({
 
                 {/* Tombol Aksi Disposisi Cepat */}
                 <div className="pt-3 border-t border-[#E7E5E4] flex flex-wrap items-center gap-2">
-                  {guest.status_kunjungan !== 'DISETUJUI_MASUK' &&
-                    guest.status_kunjungan !== 'SELESAI' && (
+                  {(guest.status_kunjungan === 'MENUNGGU_KONFIRMASI' ||
+                    guest.status_kunjungan === 'DIALIHKAN') && (
+                    <>
                       <button
                         type="button"
                         disabled={isSaving}
@@ -857,10 +675,7 @@ export function GuestDispositionList({
                         )}
                         <span>Silakan Masuk</span>
                       </button>
-                    )}
 
-                  {guest.status_kunjungan !== 'SELESAI' && (
-                    <>
                       <button
                         type="button"
                         disabled={isSaving}
@@ -895,7 +710,37 @@ export function GuestDispositionList({
                       >
                         <span>Jadwalkan Ulang</span>
                       </button>
+                    </>
+                  )}
 
+                  {guest.status_kunjungan === 'DISETUJUI_MASUK' && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F5F5F4] text-[#57534E] border border-[#E7E5E4]"
+                      title="Keputusan Silakan Masuk sudah dikunci agar tidak berubah ganda."
+                    >
+                      <Lock className="w-3.5 h-3.5 text-[#78716C]" strokeWidth={1.75} />
+                      <span>
+                        Keputusan terkunci:{' '}
+                        <strong className="text-[#15803D]">Silakan Masuk</strong>
+                      </span>
+                    </span>
+                  )}
+
+                  {guest.status_kunjungan === 'DITOLAK_JADWAL_ULANG' && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F5F5F4] text-[#57534E] border border-[#E7E5E4]"
+                      title="Keputusan Dijadwalkan Ulang sudah dikunci agar tidak berubah ganda."
+                    >
+                      <Lock className="w-3.5 h-3.5 text-[#78716C]" strokeWidth={1.75} />
+                      <span>
+                        Keputusan terkunci:{' '}
+                        <strong className="text-[#B91C1C]">Dijadwalkan Ulang</strong>
+                      </span>
+                    </span>
+                  )}
+
+                  {guest.status_kunjungan !== 'SELESAI' &&
+                    guest.status_kunjungan !== 'DITOLAK_JADWAL_ULANG' && (
                       <button
                         type="button"
                         disabled={isSaving}
@@ -911,8 +756,7 @@ export function GuestDispositionList({
                         <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span>Tandai Selesai (Check-Out)</span>
                       </button>
-                    </>
-                  )}
+                    )}
 
                   {guest.status_kunjungan === 'SELESAI' && (
                     <span className="inline-flex items-center gap-1 text-xs text-[#57534E]">

@@ -2008,6 +2008,17 @@ function handleUpdateGuestDisposition_(payload, currentUser) {
       throw new Error('Anda tidak memiliki kewenangan memproses tamu yang ditujukan kepada pejabat lain.');
     }
 
+    var prevStatus = String(found.record.status_kunjungan || 'MENUNGGU_KONFIRMASI').trim().toUpperCase();
+    if (prevStatus === 'SELESAI') {
+      throw new Error('Kunjungan ini sudah selesai dan terkunci.');
+    }
+    if (prevStatus === 'DITOLAK_JADWAL_ULANG') {
+      throw new Error('Keputusan kunjungan ini sudah tercatat sebagai Dijadwalkan Ulang dan terkunci untuk mencegah perubahan ganda.');
+    }
+    if (prevStatus === 'DISETUJUI_MASUK' && statusKunjungan !== 'SELESAI') {
+      throw new Error('Tamu ini sudah disetujui masuk (keputusan terkunci). Aksi yang tersedia hanya Tandai Selesai (Check-Out).');
+    }
+
     var sheet = found.sheet;
     var rowNum = found.rowNumber;
 
@@ -2082,7 +2093,25 @@ function handleUpdatePlannedVisitStatus_(payload, currentUser) {
       var prevStatus = String(data[r][15] || 'TERJADWAL').trim().toUpperCase();
       var actorRole = normalizeRole_(currentUser.role);
 
-      if (actorRole === 'RESEPSIONIS' && statusRencana === 'DISETUJUI' && prevStatus !== 'DISETUJUI') {
+      if (prevStatus !== 'TERJADWAL') {
+        var prevLabel =
+          prevStatus === 'DISETUJUI'
+            ? 'Jadwal Disetujui'
+            : prevStatus === 'JADWAL_ULANG'
+              ? 'Dijadwalkan Ulang'
+              : prevStatus === 'HADIR'
+                ? 'Sudah Hadir'
+                : prevStatus === 'DIBATALKAN'
+                  ? 'Dibatalkan'
+                  : prevStatus;
+        throw new Error(
+          'Keputusan untuk rencana kunjungan ini sudah tercatat sebagai "' +
+            prevLabel +
+            '" dan terkunci agar tidak terjadi perubahan ganda.'
+        );
+      }
+
+      if (actorRole === 'RESEPSIONIS' && statusRencana === 'DISETUJUI') {
         throw new Error(
           'Front Office hanya berwenang mengarahkan tujuan kunjungan. Persetujuan jadwal dilakukan oleh Pejabat Tujuan, Sekretaris Pimpinan, atau Super Admin.'
         );

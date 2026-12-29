@@ -10,6 +10,7 @@ import {
   Clock,
   Forward,
   Loader2,
+  Lock,
   MessageCircle,
   Send,
   Users,
@@ -98,6 +99,7 @@ export function PlannedVisitsList({
     typeof window !== 'undefined' ? window.location.origin : '';
 
   const openRouteForm = (plan: FullPlannedVisitRecord) => {
+    if (plan.status_rencana !== 'TERJADWAL') return;
     setErrorMsg(null);
     setRescheduleCode(null);
     setRoutingCode(plan.kode_rencana);
@@ -125,6 +127,7 @@ export function PlannedVisitsList({
   };
 
   const openRescheduleForm = (plan: FullPlannedVisitRecord) => {
+    if (plan.status_rencana !== 'TERJADWAL') return;
     setErrorMsg(null);
     setRoutingCode(null);
     setRescheduleCode(plan.kode_rencana);
@@ -145,6 +148,7 @@ export function PlannedVisitsList({
     catatan: string,
     tujuanPejabat?: string
   ) => {
+    if (savingCode === kodeRencana) return;
     setSavingCode(kodeRencana);
     setErrorMsg(null);
     try {
@@ -366,9 +370,9 @@ export function PlannedVisitsList({
                 )}
               </div>
 
-              {p.status_rencana !== 'HADIR' && (
+              {p.status_rencana === 'TERJADWAL' ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  {canApprovePlan && p.status_rencana !== 'DISETUJUI' && (
+                  {canApprovePlan && (
                     <button
                       type="button"
                       disabled={isSaving}
@@ -422,11 +426,22 @@ export function PlannedVisitsList({
                     <span>Jadwalkan Ulang</span>
                   </button>
                 </div>
+              ) : (
+                <div
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F5F5F4] text-[#57534E] border border-[#E7E5E4]"
+                  title="Keputusan sudah dikunci untuk mencegah perubahan ganda atau klik berulang."
+                >
+                  <Lock className="w-3.5 h-3.5 text-[#78716C]" strokeWidth={1.75} />
+                  <span>
+                    Keputusan terkunci:{' '}
+                    <strong className="text-[#292524]">{meta.label}</strong>
+                  </span>
+                </div>
               )}
             </div>
 
             {/* Form Inline: Alasan & Usulan Jadwal Pengganti */}
-            {rescheduleCode === p.kode_rencana && (
+            {rescheduleCode === p.kode_rencana && p.status_rencana === 'TERJADWAL' && (
               <div
                 id={`reschedule-form-${p.kode_rencana}`}
                 className="rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 p-4 space-y-3 scroll-mt-24"
@@ -536,7 +551,10 @@ export function PlannedVisitsList({
             )}
 
             {/* Form Inline: Arahkan Tujuan */}
-            {routingCode === p.kode_rencana && canRouteAll && officials.length > 0 && (
+            {routingCode === p.kode_rencana &&
+              p.status_rencana === 'TERJADWAL' &&
+              canRouteAll &&
+              officials.length > 0 && (
               <div
                 id={`route-form-${p.kode_rencana}`}
                 className="rounded-lg border border-[#D6D3D1] bg-[#FAF9F6] p-3.5 space-y-2.5 scroll-mt-24"
