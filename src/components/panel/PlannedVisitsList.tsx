@@ -249,18 +249,10 @@ export function PlannedVisitsList({
     }
   };
 
-  if (plans.length === 0) {
-    return (
-      <div className="sigap-card p-10 text-center space-y-1.5">
-        <p className="text-sm font-semibold text-[#292524]">
-          Belum ada data rencana kunjungan yang masuk.
-        </p>
-        <p className="text-xs text-[#78716C]">
-          Permohonan jadwal dari halaman Rencana Kunjungan akan tampil di sini.
-        </p>
-      </div>
-    );
-  }
+  // Rencana yang sudah HADIR atau DIBATALKAN otomatis berpindah ke tab Riwayat Tamu
+  const activePlans = plans.filter(
+    (p) => p.status_rencana !== 'HADIR' && p.status_rencana !== 'DIBATALKAN'
+  );
 
   return (
     <div className="space-y-3">
@@ -287,7 +279,19 @@ export function PlannedVisitsList({
         </div>
       )}
 
-      {plans.map((p) => {
+      {activePlans.length === 0 ? (
+        <div className="sigap-card p-10 text-center space-y-1.5">
+          <p className="text-sm font-semibold text-[#292524]">
+            Tidak ada rencana kunjungan aktif saat ini.
+          </p>
+          <p className="text-xs text-[#78716C]">
+            Rencana kunjungan yang sudah <strong>Hadir</strong> atau{' '}
+            <strong>Dibatalkan</strong> otomatis berpindah ke tab{' '}
+            <strong>Riwayat Tamu</strong>.
+          </p>
+        </div>
+      ) : (
+        activePlans.map((p) => {
         const meta = PLAN_STATUS_META[p.status_rencana] || PLAN_STATUS_META.TERJADWAL;
         const isSaving = savingCode === p.kode_rencana;
         const history = getGuestHistorySummary(
@@ -751,7 +755,8 @@ export function PlannedVisitsList({
             )}
           </article>
         );
-      })}
+      })
+      )}
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}
         title="Hapus Data Rencana Kunjungan?"
