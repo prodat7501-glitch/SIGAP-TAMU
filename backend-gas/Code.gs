@@ -88,7 +88,8 @@ var HEADERS = {
     'role',
     'pin_akses',
     'status_aktif',
-    'id_pejabat'
+    'id_pejabat',
+    'telegram_chat_id'
   ],
   RENCANA_KUNJUNGAN: [
     'kode_rencana',
@@ -176,7 +177,7 @@ function setupAwal() {
   var dbReport = initDatabase();
   var driveReport = testDriveAccess_();
   try {
-    CacheService.getScriptCache().put('SIGAP_DB_READY_V2', '1', 21600);
+    CacheService.getScriptCache().put('SIGAP_DB_READY_V3', '1', 21600);
   } catch (e) {
     // Abaikan jika CacheService tidak tersedia
   }
@@ -195,11 +196,11 @@ function setupAwal() {
 function ensureDatabaseReady_() {
   try {
     var cache = CacheService.getScriptCache();
-    if (cache.get('SIGAP_DB_READY_V2') === '1') {
+    if (cache.get('SIGAP_DB_READY_V3') === '1') {
       return;
     }
     initDatabase();
-    cache.put('SIGAP_DB_READY_V2', '1', 21600);
+    cache.put('SIGAP_DB_READY_V3', '1', 21600);
   } catch (e) {
     initDatabase();
   }
@@ -284,10 +285,10 @@ function initDatabase() {
   var sheetUsers = ensureSheet_(ss, CONFIG.SHEETS.USERS_INTERNAL, HEADERS.USERS_INTERNAL, created);
   if (sheetUsers.getLastRow() < 2) {
     sheetUsers.getRange(2, 1, 4, HEADERS.USERS_INTERNAL.length).setValues([
-      ['USR-01', 'Pimpinan Instansi', 'PIMPINAN', sha256Hex_('112233'), true, 'PIM-01'],
-      ['USR-02', 'Sekretaris Pimpinan', 'SEKRETARIS', sha256Hex_('223344'), true, ''],
-      ['USR-03', 'Petugas Front Office', 'RESEPSIONIS', sha256Hex_('334455'), true, ''],
-      ['USR-04', 'Administrator Sistem', 'SUPER_ADMIN', sha256Hex_('998877'), true, '']
+      ['USR-01', 'Pimpinan Instansi', 'PIMPINAN', sha256Hex_('112233'), true, 'PIM-01', ''],
+      ['USR-02', 'Sekretaris Pimpinan', 'SEKRETARIS', sha256Hex_('223344'), true, '', ''],
+      ['USR-03', 'Petugas Front Office', 'RESEPSIONIS', sha256Hex_('334455'), true, '', ''],
+      ['USR-04', 'Administrator Sistem', 'SUPER_ADMIN', sha256Hex_('998877'), true, '', '']
     ]);
   }
 
@@ -534,6 +535,27 @@ function doPost(e) {
         return jsonSuccess_(
           'PIN akses Anda berhasil diperbarui. Gunakan PIN baru saat masuk berikutnya.',
           handleChangeOwnPin_(payload, userChangePin)
+        );
+
+      case 'getTelegramConfig':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Status notifikasi Bot Telegram berhasil dimuat.',
+          handleGetTelegramConfig_()
+        );
+
+      case 'saveTelegramConfig':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Pengaturan Bot Telegram berhasil disimpan.',
+          handleSaveTelegramConfig_(payload)
+        );
+
+      case 'testTelegramNotification':
+        var userTestTg = requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Pesan uji coba Telegram berhasil dikirim.',
+          handleTestTelegramNotification_(payload, userTestTg)
         );
 
       default:
@@ -868,6 +890,21 @@ function handleSubmitGuestCheckIn_(payload) {
 
     SpreadsheetApp.flush();
 
+    try {
+      sendTelegramCheckInNotification_({
+        kode_tiket: kodeTiket,
+        nama_tamu: namaTamu,
+        asal_instansi: asalInstansi,
+        tujuan_pejabat: tujuanPejabat,
+        kategori_keperluan: kategoriKeperluan,
+        maksud_tujuan: maksudTujuan,
+        jumlah_rombongan: jumlahRombongan,
+        skor_deteksi_wajah: skorFormatted
+      });
+    } catch (tgErr) {
+      Logger.log('Telegram check-in notify dilewati: ' + formatErrorMessage_(tgErr));
+    }
+
     return sanitizePublicTicket_({
       kode_tiket: kodeTiket,
       waktu_masuk: nowIso,
@@ -975,6 +1012,23 @@ function handleSubmitPlannedVisit_(payload) {
       sanitizeSheetCell_(generasiUsia)
     ]);
     SpreadsheetApp.flush();
+
+    try {
+      sendTelegramPlannedVisitNotification_({
+        kode_rencana: kodeRencana,
+        tanggal_rencana: tanggalRencana,
+        jam_rencana: jamRencana,
+        nama_tamu: namaTamu,
+        asal_instansi: asalInstansi,
+        tujuan_pejabat: tujuanPejabat,
+        kategori_keperluan: kategoriKeperluan,
+        maksud_tujuan: maksudTujuan,
+        jumlah_rombongan: jumlahRombongan,
+        jenis_tamu: jenisTamu
+      });
+    } catch (tgErr) {
+      Logger.log('Telegram plan notify dilewati: ' + formatErrorMessage_(tgErr));
+    }
 
     return {
       kode_rencana: kodeRencana,
@@ -2241,7 +2295,8 @@ function handleGetUsersInternal_() {
       nama_petugas: String(u.nama_petugas || ''),
       role: normalizeRole_(u.role || 'RESEPSIONIS'),
       status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE',
-      id_pejabat: String(u.id_pejabat || '').trim().toUpperCase()
+      id_pejabat: String(u.id_pejabat || '').trim().toUpperCase(),
+      telegram_chat_id: cleanTelegramChatId_(u.telegram_chat_id)
     };
   });
 }
@@ -2253,6 +2308,8 @@ function handleManageInternalUser_(payload) {
   var pinBaru = String(payload.pin_akses || '').trim();
   var statusAktif = payload.status_aktif !== false && String(payload.status_aktif).toUpperCase() !== 'FALSE';
   var idPejabatTautan = cleanText_(payload.id_pejabat, 24).toUpperCase();
+  var hasTelegramParam = payload.telegram_chat_id !== undefined;
+  var telegramChatId = cleanTelegramChatId_(payload.telegram_chat_id);
 
   if (VALID_ROLES.indexOf(role) === -1) {
     throw new Error('Peran petugas tidak valid.');
@@ -2311,13 +2368,17 @@ function handleManageInternalUser_(payload) {
 
         var existingPin = data[r][3];
         var nextPin = pinBaru ? sha256Hex_(pinBaru) : existingPin;
-        sheet.getRange(r + 1, 1, 1, 6).setValues([[
+        var nextTgChatId = hasTelegramParam
+          ? telegramChatId
+          : cleanTelegramChatId_(data[r][6]);
+        sheet.getRange(r + 1, 1, 1, 7).setValues([[
           userId,
           sanitizeSheetCell_(namaPetugas),
           role,
           nextPin,
           statusAktif,
-          idPejabatTautan
+          idPejabatTautan,
+          nextTgChatId ? "'" + nextTgChatId : ''
         ]]);
         SpreadsheetApp.flush();
         invalidateUsersCache_();
@@ -2326,7 +2387,8 @@ function handleManageInternalUser_(payload) {
           nama_petugas: namaPetugas,
           role: role,
           status_aktif: statusAktif,
-          id_pejabat: idPejabatTautan
+          id_pejabat: idPejabatTautan,
+          telegram_chat_id: nextTgChatId
         };
       }
     }
@@ -2343,7 +2405,8 @@ function handleManageInternalUser_(payload) {
     role,
     sha256Hex_(pinBaru),
     statusAktif,
-    idPejabatTautan
+    idPejabatTautan,
+    telegramChatId ? "'" + telegramChatId : ''
   ]);
   SpreadsheetApp.flush();
   invalidateUsersCache_();
@@ -2353,7 +2416,8 @@ function handleManageInternalUser_(payload) {
     nama_petugas: namaPetugas,
     role: role,
     status_aktif: statusAktif,
-    id_pejabat: idPejabatTautan
+    id_pejabat: idPejabatTautan,
+    telegram_chat_id: telegramChatId
   };
 }
 
@@ -2836,7 +2900,7 @@ function constantTimeEquals_(a, b) {
 }
 
 function getCachedUsersInternal_() {
-  var cacheKey = 'SIGAP_USERS_CACHE_V1';
+  var cacheKey = 'SIGAP_USERS_CACHE_V2';
   try {
     var cached = CacheService.getScriptCache().get(cacheKey);
     if (cached) {
@@ -2853,7 +2917,8 @@ function getCachedUsersInternal_() {
       role: normalizeRole_(u.role || 'RESEPSIONIS'),
       pin_version: String(u.pin_akses || '').trim().slice(0, 12),
       status_aktif: u.status_aktif === true || String(u.status_aktif).toUpperCase() === 'TRUE',
-      id_pejabat: String(u.id_pejabat || '').trim().toUpperCase()
+      id_pejabat: String(u.id_pejabat || '').trim().toUpperCase(),
+      telegram_chat_id: cleanTelegramChatId_(u.telegram_chat_id)
     };
   });
 
@@ -2867,7 +2932,7 @@ function getCachedUsersInternal_() {
 
 function invalidateUsersCache_() {
   try {
-    CacheService.getScriptCache().remove('SIGAP_USERS_CACHE_V1');
+    CacheService.getScriptCache().remove('SIGAP_USERS_CACHE_V2');
   } catch (e) {
     // Abaikan
   }
@@ -2981,4 +3046,260 @@ function formatErrorMessage_(err) {
   if (!err) return 'Terjadi kesalahan tidak terduga.';
   if (typeof err === 'string') return err;
   return err.message || String(err);
+}
+
+/**
+ * ============================================================================
+ * INTEGRASI NOTIFIKASI BOT TELEGRAM (24/7, RBAC-SCOPED, TANPA HARDCODE TOKEN)
+ * Token disimpan di Script Properties: TELEGRAM_BOT_TOKEN
+ * Opsional: TELEGRAM_DEFAULT_CHAT_ID (grup internal cadangan), SIGAP_APP_URL
+ * ============================================================================
+ */
+function cleanTelegramChatId_(raw) {
+  var s = String(raw || '').replace(/^'+/, '').trim();
+  if (!s) return '';
+  var m = s.match(/^-?\d{4,20}$/);
+  return m ? m[0] : '';
+}
+
+function escapeTelegramHtml_(raw) {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getTelegramBotConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  var token = String(props.getProperty('TELEGRAM_BOT_TOKEN') || '').trim();
+  var defaultChatId = cleanTelegramChatId_(props.getProperty('TELEGRAM_DEFAULT_CHAT_ID'));
+  var appUrl = String(props.getProperty('SIGAP_APP_URL') || 'https://sigap-tamu.vercel.app').trim();
+  var botUsername = String(props.getProperty('TELEGRAM_BOT_USERNAME') || '').trim();
+  appUrl = appUrl.replace(/\/+$/, '');
+  if (!/^https:\/\//i.test(appUrl)) {
+    appUrl = 'https://sigap-tamu.vercel.app';
+  }
+  return {
+    token: token,
+    defaultChatId: defaultChatId,
+    appUrl: appUrl,
+    botUsername: botUsername
+  };
+}
+
+function verifyTelegramBotToken_(token) {
+  var res = UrlFetchApp.fetch(
+    'https://api.telegram.org/bot' + encodeURIComponent(token) + '/getMe',
+    { method: 'get', muteHttpExceptions: true }
+  );
+  var json = JSON.parse(res.getContentText() || '{}');
+  if (!json.ok || !json.result) {
+    throw new Error('Token Bot Telegram tidak valid atau ditolak oleh Telegram.');
+  }
+  return String(json.result.username || '');
+}
+
+function sendTelegramMessage_(token, chatId, htmlText, panelUrl) {
+  if (!token || !chatId) return false;
+  var payload = {
+    chat_id: chatId,
+    text: htmlText,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true
+  };
+  if (panelUrl && /^https:\/\//i.test(panelUrl)) {
+    payload.reply_markup = {
+      inline_keyboard: [[{ text: 'Buka Panel Internal', url: panelUrl }]]
+    };
+  }
+  var res = UrlFetchApp.fetch(
+    'https://api.telegram.org/bot' + encodeURIComponent(token) + '/sendMessage',
+    {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    }
+  );
+  var code = res.getResponseCode();
+  var body = JSON.parse(res.getContentText() || '{}');
+  if (code >= 400 || !body.ok) {
+    Logger.log('Telegram sendMessage gagal ke ' + chatId + ': ' + (body.description || code));
+    return false;
+  }
+  return true;
+}
+
+function collectTelegramRecipients_(tujuanPejabat, defaultChatId) {
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var users = getCachedUsersInternal_();
+  var chatMap = {};
+  var recipients = [];
+
+  function pushUnique(cid) {
+    var clean = cleanTelegramChatId_(cid);
+    if (clean && !chatMap[clean]) {
+      chatMap[clean] = true;
+      recipients.push(clean);
+    }
+  }
+
+  for (var i = 0; i < users.length; i++) {
+    var u = users[i];
+    if (!u.status_aktif || !u.telegram_chat_id) continue;
+    if (canUserAccessTarget_(u, tujuanPejabat, officials)) {
+      pushUnique(u.telegram_chat_id);
+    }
+  }
+
+  if (defaultChatId) {
+    pushUnique(defaultChatId);
+  }
+  return recipients;
+}
+
+function sendTelegramPlannedVisitNotification_(plan) {
+  var cfg = getTelegramBotConfig_();
+  if (!cfg.token) return;
+  var recipients = collectTelegramRecipients_(plan.tujuan_pejabat, cfg.defaultChatId);
+  if (recipients.length === 0) return;
+
+  var text = [
+    '<b>RENCANA KUNJUNGAN BARU — SIGAP TAMU</b>',
+    'Kode: <code>' + escapeTelegramHtml_(plan.kode_rencana) + '</code>',
+    'Jadwal: <b>' + escapeTelegramHtml_(plan.tanggal_rencana) + ' • Pukul ' + escapeTelegramHtml_(plan.jam_rencana) + ' WITA</b>',
+    'Nama: <b>' + escapeTelegramHtml_(plan.nama_tamu) + '</b> (' + escapeTelegramHtml_(plan.jumlah_rombongan) + ' orang)',
+    'Instansi: ' + escapeTelegramHtml_(plan.asal_instansi),
+    'Tujuan: <b>' + escapeTelegramHtml_(plan.tujuan_pejabat) + '</b>',
+    'Maksud: ' + escapeTelegramHtml_(plan.kategori_keperluan),
+    'Topik: ' + escapeTelegramHtml_(plan.maksud_tujuan),
+    '',
+    'Silakan tinjau, setujui, atau jadwalkan ulang melalui Panel Internal.'
+  ].join('\n');
+
+  var panelUrl = cfg.appUrl + '/panel';
+  for (var r = 0; r < recipients.length; r++) {
+    sendTelegramMessage_(cfg.token, recipients[r], text, panelUrl);
+  }
+}
+
+function sendTelegramCheckInNotification_(guest) {
+  var cfg = getTelegramBotConfig_();
+  if (!cfg.token) return;
+  var recipients = collectTelegramRecipients_(guest.tujuan_pejabat, cfg.defaultChatId);
+  if (recipients.length === 0) return;
+
+  var scorePct = Math.round(Number(guest.skor_deteksi_wajah || 0) * 100);
+  var text = [
+    '<b>TAMU HADIR DI LOBI — SIGAP TAMU</b>',
+    'Kode Tiket: <code>' + escapeTelegramHtml_(guest.kode_tiket) + '</code>',
+    'Nama: <b>' + escapeTelegramHtml_(guest.nama_tamu) + '</b> (' + escapeTelegramHtml_(guest.jumlah_rombongan) + ' orang)',
+    'Instansi: ' + escapeTelegramHtml_(guest.asal_instansi),
+    'Tujuan: <b>' + escapeTelegramHtml_(guest.tujuan_pejabat) + '</b>',
+    'Maksud: ' + escapeTelegramHtml_(guest.kategori_keperluan),
+    'Topik: ' + escapeTelegramHtml_(guest.maksud_tujuan),
+    'Swafoto: Terverifikasi (' + scorePct + '%)',
+    '',
+    'Mohon arahan disposisi melalui Panel Internal.'
+  ].join('\n');
+
+  var panelUrl = cfg.appUrl + '/panel';
+  for (var r = 0; r < recipients.length; r++) {
+    sendTelegramMessage_(cfg.token, recipients[r], text, panelUrl);
+  }
+}
+
+function handleGetTelegramConfig_() {
+  var cfg = getTelegramBotConfig_();
+  var users = getCachedUsersInternal_();
+  var linkedCount = 0;
+  for (var i = 0; i < users.length; i++) {
+    if (users[i].status_aktif && users[i].telegram_chat_id) {
+      linkedCount++;
+    }
+  }
+  return {
+    configured: Boolean(cfg.token),
+    bot_username: cfg.botUsername,
+    default_chat_id: cfg.defaultChatId,
+    app_url: cfg.appUrl,
+    linked_users_count: linkedCount
+  };
+}
+
+function handleSaveTelegramConfig_(payload) {
+  var props = PropertiesService.getScriptProperties();
+  var newToken = String(payload.bot_token || '').trim();
+  var clearToken = payload.clear_token === true;
+  var rawDefaultChat = payload.default_chat_id;
+  var rawAppUrl = String(payload.app_url || '').trim().replace(/\/+$/, '');
+
+  if (clearToken) {
+    props.deleteProperty('TELEGRAM_BOT_TOKEN');
+    props.deleteProperty('TELEGRAM_BOT_USERNAME');
+  } else if (newToken) {
+    if (!/^\d{6,}:[A-Za-z0-9_-]{25,}$/.test(newToken)) {
+      throw new Error('Format Token Bot Telegram tidak sesuai. Pastikan menyalin token lengkap dari @BotFather.');
+    }
+    var botUsername = verifyTelegramBotToken_(newToken);
+    props.setProperty('TELEGRAM_BOT_TOKEN', newToken);
+    props.setProperty('TELEGRAM_BOT_USERNAME', botUsername);
+  }
+
+  if (rawDefaultChat !== undefined) {
+    var trimmed = String(rawDefaultChat || '').trim();
+    if (trimmed) {
+      var cleanChat = cleanTelegramChatId_(trimmed);
+      if (!cleanChat) {
+        throw new Error('Chat ID Telegram harus berupa angka (contoh: 123456789 atau -1001234567890).');
+      }
+      props.setProperty('TELEGRAM_DEFAULT_CHAT_ID', cleanChat);
+    } else {
+      props.deleteProperty('TELEGRAM_DEFAULT_CHAT_ID');
+    }
+  }
+
+  if (rawAppUrl) {
+    if (!/^https:\/\//i.test(rawAppUrl)) {
+      throw new Error('URL aplikasi publik wajib diawali https://.');
+    }
+    props.setProperty('SIGAP_APP_URL', rawAppUrl);
+  }
+
+  return handleGetTelegramConfig_();
+}
+
+function handleTestTelegramNotification_(payload, currentUser) {
+  var cfg = getTelegramBotConfig_();
+  if (!cfg.token) {
+    throw new Error('Token Bot Telegram belum dikonfigurasi. Simpan Token Bot dari @BotFather terlebih dahulu.');
+  }
+
+  var targetChatId = cleanTelegramChatId_(payload.chat_id) || cfg.defaultChatId;
+  if (!targetChatId) {
+    var users = getCachedUsersInternal_();
+    for (var i = 0; i < users.length; i++) {
+      if (users[i].user_id === currentUser.user_id && users[i].telegram_chat_id) {
+        targetChatId = users[i].telegram_chat_id;
+        break;
+      }
+    }
+  }
+  if (!targetChatId) {
+    throw new Error('Masukkan Chat ID tujuan uji coba, atau isi Chat ID Grup Cadangan / akun Anda terlebih dahulu.');
+  }
+
+  var text = [
+    '<b>UJI COBA NOTIFIKASI — SIGAP TAMU</b>',
+    'Halo ' + escapeTelegramHtml_(currentUser.nama_petugas) + ',',
+    'Bot Telegram SIGAP TAMU berhasil terhubung dan aktif 24/7 untuk mengirim pemberitahuan rencana kunjungan dan tamu hadir.',
+    '',
+    'Waktu Server: ' + formatDatePart_(new Date(), 'dd/MM/yyyy HH:mm') + ' WITA'
+  ].join('\n');
+
+  var ok = sendTelegramMessage_(cfg.token, targetChatId, text, cfg.appUrl + '/panel');
+  if (!ok) {
+    throw new Error('Pesan gagal dikirim ke Chat ID ' + targetChatId + '. Pastikan pengguna sudah menekan /start pada bot atau bot sudah dimasukkan ke grup tersebut.');
+  }
+  return { sent: true, chat_id: targetChatId };
 }

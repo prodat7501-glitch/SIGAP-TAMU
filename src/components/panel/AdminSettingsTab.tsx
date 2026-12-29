@@ -9,10 +9,12 @@ import {
   useState,
 } from 'react';
 import {
+  BellRing,
   CheckCircle2,
   ImagePlus,
   Loader2,
   Plus,
+  Send,
   Trash2,
   UserPlus,
   X,
@@ -20,9 +22,12 @@ import {
 import { OfficialAvatar } from '@/components/OfficialAvatar';
 import { ModernSelect } from '@/components/ModernSelect';
 import {
+  fetchTelegramConfig,
   fetchUsersInternal,
   manageInternalUser,
   manageOfficial,
+  saveTelegramConfig,
+  testTelegramNotification,
 } from '@/lib/gas-api';
 import { ROLE_LABELS } from '@/lib/formatters';
 import { scrollToElement } from '@/lib/scroll-focus';
@@ -30,6 +35,7 @@ import type {
   InternalRole,
   InternalUser,
   OfficialRecord,
+  TelegramConfigStatus,
 } from '@/types/sigap';
 
 interface AdminSettingsTabProps {
@@ -96,10 +102,21 @@ export function AdminSettingsTab({
   const [rolePetugas, setRolePetugas] = useState<InternalRole>('PIMPINAN');
   const [tautanPejabatId, setTautanPejabatId] = useState('');
   const [pinPetugas, setPinPetugas] = useState('');
+  const [telegramChatId, setTelegramChatId] = useState('');
   const [statusAktifUser, setStatusAktifUser] = useState(true);
   const [savingUser, setSavingUser] = useState(false);
   const [userMsg, setUserMsg] = useState<string | null>(null);
   const [userErr, setUserErr] = useState<string | null>(null);
+
+  const [tgConfig, setTgConfig] = useState<TelegramConfigStatus | null>(null);
+  const [tgTokenInput, setTgTokenInput] = useState('');
+  const [tgDefaultChatInput, setTgDefaultChatInput] = useState('');
+  const [tgAppUrlInput, setTgAppUrlInput] = useState('https://sigap-tamu.vercel.app');
+  const [tgTestChatInput, setTgTestChatInput] = useState('');
+  const [savingTg, setSavingTg] = useState(false);
+  const [testingTg, setTestingTg] = useState(false);
+  const [tgMsg, setTgMsg] = useState<string | null>(null);
+  const [tgErr, setTgErr] = useState<string | null>(null);
 
   const officialFormRef = useRef<HTMLFormElement | null>(null);
   const userFormRef = useRef<HTMLFormElement | null>(null);
@@ -145,9 +162,24 @@ export function AdminSettingsTab({
     }
   }, [currentRole, token]);
 
+  const loadTelegramConfig = useCallback(async () => {
+    if (currentRole !== 'SUPER_ADMIN') return;
+    try {
+      const res = await fetchTelegramConfig(token);
+      setTgConfig(res.data);
+      setTgDefaultChatInput(res.data.default_chat_id || '');
+      if (res.data.app_url) {
+        setTgAppUrlInput(res.data.app_url);
+      }
+    } catch {
+      // Abaikan bila backend GAS belum diperbarui ke versi terbaru
+    }
+  }, [currentRole, token]);
+
   useEffect(() => {
     void loadUsers();
-  }, [loadUsers]);
+    void loadTelegramConfig();
+  }, [loadTelegramConfig, loadUsers]);
 
   const resetOfficialForm = () => {
     setEditId('');
@@ -272,6 +304,7 @@ export function AdminSettingsTab({
     setRolePetugas('PIMPINAN');
     setTautanPejabatId('');
     setPinPetugas('');
+    setTelegramChatId('');
     setStatusAktifUser(true);
   };
 
@@ -283,6 +316,7 @@ export function AdminSettingsTab({
     setRolePetugas(u.role);
     setTautanPejabatId(u.id_pejabat || '');
     setPinPetugas('');
+    setTelegramChatId(u.telegram_chat_id || '');
     setStatusAktifUser(u.status_aktif !== false);
     scrollToElement(userFormRef.current, {
       block: 'start',
@@ -308,6 +342,7 @@ export function AdminSettingsTab({
           rolePetugas === 'PIMPINAN' || rolePetugas === 'PEJABAT'
             ? tautanPejabatId
             : '',
+        telegram_chat_id: telegramChatId.trim(),
       });
       const savedUserId = res.data?.user_id || editUserId || '';
       setUserMsg(
@@ -320,6 +355,7 @@ export function AdminSettingsTab({
         pendingUserScrollIdRef.current = savedUserId;
       }
       await loadUsers();
+      void loadTelegramConfig();
       if (savedUserId) {
         scrollToElement(`user-row-${savedUserId}`, {
           block: 'center',
@@ -333,6 +369,78 @@ export function AdminSettingsTab({
       );
     } finally {
       setSavingUser(false);
+    }
+  };
+
+  const handleSaveTelegram = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingTg(true);
+    setTgMsg(null);
+    setTgErr(null);
+    try {
+      const res = await saveTelegramConfig({
+        token,
+        bot_token: tgTokenInput.trim() || undefined,
+        default_chat_id: tgDefaultChatInput.trim(),
+        app_url: tgAppUrlInput.trim(),
+      });
+      setTgConfig(res.data);
+      setTgTokenInput('');
+      setTgMsg(
+        res.data.configured
+          ? `Bot Telegram aktif${res.data.bot_username ? ` (@${res.data.bot_username})` : ''}. Pengaturan berhasil disimpan.`
+          : 'Pengaturan Telegram tersimpan. Isi Token Bot dari @BotFather untuk mengaktifkan pengiriman.'
+      );
+    } catch (err) {
+      setTgErr(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan pengaturan Bot Telegram.'
+      );
+    } finally {
+      setSavingTg(false);
+    }
+  };
+
+  const handleDisconnectTelegram = async () => {
+    setSavingTg(true);
+    setTgMsg(null);
+    setTgErr(null);
+    try {
+      const res = await saveTelegramConfig({
+        token,
+        clear_token: true,
+      });
+      setTgConfig(res.data);
+      setTgTokenInput('');
+      setTgMsg('Token Bot Telegram telah dilepas.');
+    } catch (err) {
+      setTgErr(
+        err instanceof Error ? err.message : 'Gagal melepas Token Bot Telegram.'
+      );
+    } finally {
+      setSavingTg(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTestingTg(true);
+    setTgMsg(null);
+    setTgErr(null);
+    try {
+      const res = await testTelegramNotification({
+        token,
+        chat_id: tgTestChatInput.trim() || undefined,
+      });
+      setTgMsg(
+        `Pesan uji coba berhasil terkirim ke Chat ID ${res.data.chat_id}. Silakan periksa aplikasi Telegram.`
+      );
+    } catch (err) {
+      setTgErr(
+        err instanceof Error ? err.message : 'Gagal mengirim pesan uji coba Telegram.'
+      );
+    } finally {
+      setTestingTg(false);
     }
   };
 
@@ -686,6 +794,12 @@ export function AdminSettingsTab({
                       >
                         • {u.status_aktif ? 'Aktif' : 'Nonaktif'}
                       </span>
+                      {u.telegram_chat_id && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] text-[10px] font-bold">
+                          <BellRing className="w-2.5 h-2.5" strokeWidth={2} />
+                          <span>TG: {u.telegram_chat_id}</span>
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-[#57534E]">
                       Cakupan Akses:{' '}
@@ -852,6 +966,27 @@ export function AdminSettingsTab({
                   className="sigap-input text-xs"
                 />
               </div>
+
+              <div className="sm:col-span-2 space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  Telegram Chat ID{' '}
+                  <span className="text-[#78716C] font-normal">
+                    (Opsional — agar notifikasi tamu langsung berbunyi di HP akun ini)
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  value={telegramChatId}
+                  onChange={(e) => setTelegramChatId(e.target.value)}
+                  placeholder="Contoh: 123456789 (atau -1001234567890 untuk grup)"
+                  className="sigap-input text-xs bg-white"
+                />
+                <p className="text-[11px] text-[#78716C]">
+                  Dapatkan angka Chat ID dengan mengirim pesan ke{' '}
+                  <code>@userinfobot</code> di Telegram, lalu pastikan pengguna sudah
+                  menekan <strong>/start</strong> pada bot SIGAP TAMU.
+                </p>
+              </div>
             </div>
 
             {editUserId && (
@@ -898,6 +1033,177 @@ export function AdminSettingsTab({
                   {editUserId ? 'Simpan Perubahan Akun' : 'Simpan Akun Baru'}
                 </span>
               </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Pengaturan Notifikasi Bot Telegram 24/7 (Khusus Super Admin) */}
+      {currentRole === 'SUPER_ADMIN' && (
+        <section className="sigap-card p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="font-heading text-base font-bold text-[#1C1917] inline-flex items-center gap-2">
+                <BellRing className="w-4 h-4 text-[#7F1D1D]" strokeWidth={1.75} />
+                <span>Notifikasi Bot Telegram (Aktif 24/7)</span>
+              </h2>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Server Google Apps Script mengirim pemberitahuan langsung ke Telegram
+                pejabat tujuan, Sekretaris, dan Front Office setiap kali ada{' '}
+                <strong>Rencana Kunjungan</strong> maupun <strong>Daftar Hadir</strong> baru —
+                meskipun kantor tutup atau aplikasi sedang tidak dibuka.
+              </p>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                tgConfig?.configured
+                  ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                  : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  tgConfig?.configured ? 'bg-[#15803D]' : 'bg-[#B45309]'
+                }`}
+              />
+              <span>
+                {tgConfig?.configured
+                  ? `Aktif${tgConfig.bot_username ? ` (@${tgConfig.bot_username})` : ''}`
+                  : 'Belum Diatur'}
+              </span>
+            </span>
+          </div>
+
+          <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 text-[11.5px] text-[#44403C] space-y-1">
+            <p className="font-bold text-[#7F1D1D]">
+              Cara Cepat Mengaktifkan (Gratis 100%):
+            </p>
+            <ol className="list-decimal pl-4 space-y-0.5">
+              <li>
+                Buka Telegram, cari <strong>@BotFather</strong>, kirim perintah{' '}
+                <code>/newbot</code>, lalu salin <strong>Token Bot</strong> yang diberikan.
+              </li>
+              <li>
+                Tempel Token Bot di bawah ini, lalu klik{' '}
+                <strong>Simpan Pengaturan Telegram</strong> (token disimpan terenkripsi
+                aman di Script Properties GAS, tidak tampil di aplikasi publik).
+              </li>
+              <li>
+                Isi kolom <strong>Telegram Chat ID</strong> pada masing-masing akun di
+                atas (atau isi Chat ID Grup internal cadangan di bawah), lalu tekan{' '}
+                <strong>Kirim Pesan Uji Coba</strong>.
+              </li>
+            </ol>
+          </div>
+
+          <form onSubmit={handleSaveTelegram} className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2 space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  Token Bot Telegram (dari @BotFather)
+                </label>
+                <input
+                  type="password"
+                  value={tgTokenInput}
+                  onChange={(e) => setTgTokenInput(e.target.value)}
+                  placeholder={
+                    tgConfig?.configured
+                      ? 'Token sudah tersimpan — biarkan kosong jika tidak diganti'
+                      : 'Contoh: 7123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+                  }
+                  className="sigap-input text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  Chat ID Grup Internal Cadangan{' '}
+                  <span className="text-[#78716C] font-normal">(Opsional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={tgDefaultChatInput}
+                  onChange={(e) => setTgDefaultChatInput(e.target.value)}
+                  placeholder="Contoh: -1001234567890"
+                  className="sigap-input text-xs"
+                />
+                <p className="text-[11px] text-[#78716C]">
+                  Akun tertaut Telegram saat ini:{' '}
+                  <strong>{tgConfig?.linked_users_count ?? 0} akun</strong>.
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-[#292524]">
+                  URL Aplikasi Publik (untuk tombol di pesan Telegram)
+                </label>
+                <input
+                  type="url"
+                  value={tgAppUrlInput}
+                  onChange={(e) => setTgAppUrlInput(e.target.value)}
+                  placeholder="https://sigap-tamu.vercel.app"
+                  className="sigap-input text-xs"
+                />
+              </div>
+            </div>
+
+            {tgMsg && (
+              <p className="text-xs text-[#15803D] inline-flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                <span>{tgMsg}</span>
+              </p>
+            )}
+            {tgErr && <p className="text-xs text-[#B91C1C]">{tgErr}</p>}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E7E5E4]">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={tgTestChatInput}
+                  onChange={(e) => setTgTestChatInput(e.target.value)}
+                  placeholder="Chat ID uji coba (opsional)"
+                  className="sigap-input text-xs w-48"
+                />
+                <button
+                  type="button"
+                  disabled={testingTg || !tgConfig?.configured}
+                  onClick={() => void handleTestTelegram()}
+                  className="sigap-btn-secondary text-xs py-1.5 px-3"
+                >
+                  {testingTg ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5 text-[#15803D]" strokeWidth={1.75} />
+                  )}
+                  <span>Kirim Uji Coba</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {tgConfig?.configured && (
+                  <button
+                    type="button"
+                    disabled={savingTg}
+                    onClick={() => void handleDisconnectTelegram()}
+                    className="sigap-btn-secondary text-xs py-1.5 px-3 text-[#B91C1C] border-[#FECACA] hover:bg-[#FEF2F2]"
+                  >
+                    Putuskan Bot
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingTg}
+                  className="sigap-btn-primary text-xs py-1.5 px-3.5"
+                >
+                  {savingTg ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <BellRing className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  )}
+                  <span>Simpan Pengaturan Telegram</span>
+                </button>
+              </div>
             </div>
           </form>
         </section>

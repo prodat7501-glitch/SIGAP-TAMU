@@ -219,6 +219,15 @@ export interface InternalUser {
   status_aktif?: boolean;
   id_pejabat?: string;
   nama_pejabat_tertaut?: string;
+  telegram_chat_id?: string;
+}
+
+export interface TelegramConfigStatus {
+  configured: boolean;
+  bot_username: string;
+  default_chat_id: string;
+  app_url: string;
+  linked_users_count: number;
 }
 
 export interface LoginResponse {

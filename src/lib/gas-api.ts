@@ -14,6 +14,7 @@ import type {
   SubmitGuestCheckInPayload,
   SubmitPlannedVisitPayload,
   SubmitSurveyPayload,
+  TelegramConfigStatus,
   VisitStatus,
 } from '@/types/sigap';
 
@@ -223,8 +224,32 @@ export async function manageInternalUser(params: {
   pin_akses?: string;
   status_aktif?: boolean;
   id_pejabat?: string;
+  telegram_chat_id?: string;
 }): Promise<GasEnvelope<InternalUser>> {
   return postGasAction<InternalUser>('manageInternalUser', params);
+}
+
+export async function fetchTelegramConfig(
+  token: string
+): Promise<GasEnvelope<TelegramConfigStatus>> {
+  return postGasAction<TelegramConfigStatus>('getTelegramConfig', { token });
+}
+
+export async function saveTelegramConfig(params: {
+  token: string;
+  bot_token?: string;
+  clear_token?: boolean;
+  default_chat_id?: string;
+  app_url?: string;
+}): Promise<GasEnvelope<TelegramConfigStatus>> {
+  return postGasAction<TelegramConfigStatus>('saveTelegramConfig', params);
+}
+
+export async function testTelegramNotification(params: {
+  token: string;
+  chat_id?: string;
+}): Promise<GasEnvelope<{ sent: boolean; chat_id: string }>> {
+  return postGasAction('testTelegramNotification', params);
 }
 
 export async function changeOwnPin(params: {
