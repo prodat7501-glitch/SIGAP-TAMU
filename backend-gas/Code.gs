@@ -544,6 +544,26 @@ function doPost(e) {
           handleGetTelegramConfig_()
         );
 
+      case 'setupTelegramWebhook':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Balasan otomatis /start Bot Telegram berhasil diaktifkan.',
+          handleSetupTelegramWebhook_(payload)
+        );
+
+      case 'removeTelegramWebhook':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Balasan otomatis /start Bot Telegram telah dinonaktifkan.',
+          handleRemoveTelegramWebhook_()
+        );
+
+      case 'telegramWebhook':
+        return jsonSuccess_(
+          'Webhook Telegram diproses.',
+          handleTelegramWebhook_(payload)
+        );
+
       case 'saveTelegramConfig':
         requireAuth_(payload.token, ['SUPER_ADMIN']);
         return jsonSuccess_(
@@ -3075,6 +3095,8 @@ function getTelegramBotConfig_() {
   var defaultChatId = cleanTelegramChatId_(props.getProperty('TELEGRAM_DEFAULT_CHAT_ID'));
   var appUrl = String(props.getProperty('SIGAP_APP_URL') || 'https://sigap-tamu.vercel.app').trim();
   var botUsername = String(props.getProperty('TELEGRAM_BOT_USERNAME') || '').trim();
+  var webhookUrl = String(props.getProperty('TELEGRAM_WEBHOOK_URL') || '').trim();
+  var webhookSecret = String(props.getProperty('TELEGRAM_WEBHOOK_SECRET') || '').trim();
   appUrl = appUrl.replace(/\/+$/, '');
   if (!/^https:\/\//i.test(appUrl)) {
     appUrl = 'https://sigap-tamu.vercel.app';
@@ -3083,8 +3105,63 @@ function getTelegramBotConfig_() {
     token: token,
     defaultChatId: defaultChatId,
     appUrl: appUrl,
-    botUsername: botUsername
+    botUsername: botUsername,
+    webhookUrl: webhookUrl,
+    webhookSecret: webhookSecret
   };
+}
+
+function getOrCreateTelegramWebhookSecret_() {
+  var props = PropertiesService.getScriptProperties();
+  var existing = String(props.getProperty('TELEGRAM_WEBHOOK_SECRET') || '').trim();
+  if (/^[A-Za-z0-9_-]{24,128}$/.test(existing)) {
+    return existing;
+  }
+  var generated = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  props.setProperty('TELEGRAM_WEBHOOK_SECRET', generated);
+  return generated;
+}
+
+function deleteTelegramWebhook_(token) {
+  if (!token) return;
+  try {
+    UrlFetchApp.fetch(
+      'https://api.telegram.org/bot' + encodeURIComponent(token) + '/deleteWebhook',
+      {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({ drop_pending_updates: false }),
+        muteHttpExceptions: true
+      }
+    );
+  } catch (e) {
+    Logger.log('Telegram deleteWebhook diabaikan: ' + formatErrorMessage_(e));
+  }
+}
+
+function sendTelegramReply_(token, chatId, htmlText) {
+  if (!token || !chatId) return false;
+  var res = UrlFetchApp.fetch(
+    'https://api.telegram.org/bot' + encodeURIComponent(token) + '/sendMessage',
+    {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({
+        chat_id: chatId,
+        text: htmlText,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+      }),
+      muteHttpExceptions: true
+    }
+  );
+  var code = res.getResponseCode();
+  var body = JSON.parse(res.getContentText() || '{}');
+  if (code >= 400 || !body.ok) {
+    Logger.log('Telegram sendTelegramReply gagal ke ' + chatId + ': ' + (body.description || code));
+    return false;
+  }
+  return true;
 }
 
 function verifyTelegramBotToken_(token) {
@@ -3223,20 +3300,26 @@ function handleGetTelegramConfig_() {
     bot_username: cfg.botUsername,
     default_chat_id: cfg.defaultChatId,
     app_url: cfg.appUrl,
-    linked_users_count: linkedCount
+    linked_users_count: linkedCount,
+    webhook_active: Boolean(cfg.token && cfg.webhookUrl && cfg.webhookSecret),
+    webhook_url: cfg.webhookUrl || ''
   };
 }
 
 function handleSaveTelegramConfig_(payload) {
   var props = PropertiesService.getScriptProperties();
+  var oldToken = String(props.getProperty('TELEGRAM_BOT_TOKEN') || '').trim();
   var newToken = String(payload.bot_token || '').trim();
   var clearToken = payload.clear_token === true;
   var rawDefaultChat = payload.default_chat_id;
   var rawAppUrl = String(payload.app_url || '').trim().replace(/\/+$/, '');
 
   if (clearToken) {
+    deleteTelegramWebhook_(oldToken);
     props.deleteProperty('TELEGRAM_BOT_TOKEN');
     props.deleteProperty('TELEGRAM_BOT_USERNAME');
+    props.deleteProperty('TELEGRAM_WEBHOOK_URL');
+    props.deleteProperty('TELEGRAM_WEBHOOK_SECRET');
   } else if (newToken) {
     if (!/^\d{6,}:[A-Za-z0-9_-]{25,}$/.test(newToken)) {
       throw new Error('Format Token Bot Telegram tidak sesuai. Pastikan menyalin token lengkap dari @BotFather.');
@@ -3244,6 +3327,9 @@ function handleSaveTelegramConfig_(payload) {
     var botUsername = verifyTelegramBotToken_(newToken);
     props.setProperty('TELEGRAM_BOT_TOKEN', newToken);
     props.setProperty('TELEGRAM_BOT_USERNAME', botUsername);
+    if (oldToken && oldToken !== newToken) {
+      props.deleteProperty('TELEGRAM_WEBHOOK_URL');
+    }
   }
 
   if (rawDefaultChat !== undefined) {
@@ -3302,4 +3388,166 @@ function handleTestTelegramNotification_(payload, currentUser) {
     throw new Error('Pesan gagal dikirim ke Chat ID ' + targetChatId + '. Pastikan pengguna sudah menekan /start pada bot atau bot sudah dimasukkan ke grup tersebut.');
   }
   return { sent: true, chat_id: targetChatId };
+}
+
+function handleSetupTelegramWebhook_(payload) {
+  var cfg = getTelegramBotConfig_();
+  if (!cfg.token) {
+    throw new Error('Simpan Token Bot Telegram dari @BotFather terlebih dahulu sebelum mengaktifkan balasan otomatis /start.');
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var appUrl = String((payload && payload.app_url) || cfg.appUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\//i.test(appUrl)) {
+    throw new Error('URL aplikasi publik wajib diawali https:// (contoh: https://sigap-tamu.vercel.app).');
+  }
+  if (appUrl !== cfg.appUrl) {
+    props.setProperty('SIGAP_APP_URL', appUrl);
+  }
+
+  var webhookUrl = appUrl + '/api/telegram-webhook';
+  var webhookSecret = getOrCreateTelegramWebhookSecret_();
+
+  var res = UrlFetchApp.fetch(
+    'https://api.telegram.org/bot' + encodeURIComponent(cfg.token) + '/setWebhook',
+    {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({
+        url: webhookUrl,
+        secret_token: webhookSecret,
+        allowed_updates: ['message', 'my_chat_member'],
+        drop_pending_updates: true
+      }),
+      muteHttpExceptions: true
+    }
+  );
+  var body = JSON.parse(res.getContentText() || '{}');
+  if (res.getResponseCode() >= 400 || !body.ok) {
+    throw new Error(
+      'Telegram menolak pendaftaran webhook: ' +
+        (body.description || 'Pastikan aplikasi Vercel terbaru sudah ter-deploy di ' + webhookUrl)
+    );
+  }
+
+  props.setProperty('TELEGRAM_WEBHOOK_URL', webhookUrl);
+  return handleGetTelegramConfig_();
+}
+
+function handleRemoveTelegramWebhook_() {
+  var cfg = getTelegramBotConfig_();
+  var props = PropertiesService.getScriptProperties();
+  deleteTelegramWebhook_(cfg.token);
+  props.deleteProperty('TELEGRAM_WEBHOOK_URL');
+  props.deleteProperty('TELEGRAM_WEBHOOK_SECRET');
+  return handleGetTelegramConfig_();
+}
+
+function handleTelegramWebhook_(payload) {
+  var cfg = getTelegramBotConfig_();
+  if (!cfg.token || !cfg.webhookSecret) {
+    return { ok: true, replied: false, reason: 'not_configured' };
+  }
+
+  var incomingSecret = String((payload && payload.webhook_secret) || '').trim();
+  if (!constantTimeEquals_(incomingSecret, cfg.webhookSecret)) {
+    throw new Error('Tanda tangan webhook Telegram tidak valid.');
+  }
+
+  var update = (payload && payload.update) ? payload.update : {};
+  var updateId = update.update_id;
+  if (typeof updateId === 'number') {
+    var cacheKey = 'TG_UPD_' + String(updateId);
+    try {
+      var cache = CacheService.getScriptCache();
+      if (cache.get(cacheKey) === '1') {
+        return { ok: true, replied: false, reason: 'duplicate' };
+      }
+      cache.put(cacheKey, '1', 300);
+    } catch (e) {
+      // Abaikan jika CacheService bermasalah
+    }
+  }
+
+  // 1. Jika bot baru ditambahkan ke grup internal
+  if (update.my_chat_member && update.my_chat_member.chat) {
+    var mChat = update.my_chat_member.chat;
+    var mChatType = String(mChat.type || '');
+    var newStatus = String((update.my_chat_member.new_chat_member && update.my_chat_member.new_chat_member.status) || '');
+    var oldStatus = String((update.my_chat_member.old_chat_member && update.my_chat_member.old_chat_member.status) || '');
+    var joinedGroup = (newStatus === 'member' || newStatus === 'administrator') && (oldStatus === 'left' || oldStatus === 'kicked' || !oldStatus);
+    if (joinedGroup && (mChatType === 'group' || mChatType === 'supergroup')) {
+      var groupId = cleanTelegramChatId_(mChat.id);
+      if (groupId) {
+        var grpMsg = [
+          '<b>BOT SIGAP TAMU TERHUBUNG KE GRUP</b>',
+          'Nama Grup: <b>' + escapeTelegramHtml_(mChat.title || 'Grup Internal') + '</b>',
+          '',
+          '<b>Chat ID Grup Anda:</b>',
+          '<code>' + escapeTelegramHtml_(groupId) + '</code>',
+          '<i>(Ketuk angka di atas untuk menyalin)</i>',
+          '',
+          'Tempelkan angka tersebut ke kolom <b>Chat ID Grup Internal Cadangan</b> di Panel Internal SIGAP TAMU (Super Admin).'
+        ].join('\n');
+        var grpSent = sendTelegramReply_(cfg.token, groupId, grpMsg);
+        return { ok: true, replied: grpSent };
+      }
+    }
+    return { ok: true, replied: false };
+  }
+
+  // 2. Pesan perintah /start, /id, /chatid
+  if (!update.message || !update.message.chat) {
+    return { ok: true, replied: false };
+  }
+
+  var msg = update.message;
+  var text = String(msg.text || '').trim();
+  var cmdMatch = text.match(/^\/(start|id|chatid)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i);
+  if (!cmdMatch) {
+    return { ok: true, replied: false };
+  }
+
+  var mentionedBot = cmdMatch[2] ? String(cmdMatch[2]).toLowerCase() : '';
+  if (mentionedBot && cfg.botUsername && mentionedBot !== cfg.botUsername.toLowerCase()) {
+    return { ok: true, replied: false };
+  }
+
+  var chatId = cleanTelegramChatId_(msg.chat.id);
+  if (!chatId) {
+    return { ok: true, replied: false };
+  }
+
+  var chatType = String(msg.chat.type || 'private');
+  var firstName = (msg.from && msg.from.first_name) ? String(msg.from.first_name).trim() : 'Bapak/Ibu';
+
+  var replyText;
+  if (chatType === 'group' || chatType === 'supergroup') {
+    replyText = [
+      '<b>INFORMASI CHAT ID GRUP — SIGAP TAMU</b>',
+      'Grup: <b>' + escapeTelegramHtml_(msg.chat.title || 'Grup Internal') + '</b>',
+      '',
+      '<b>Chat ID Grup:</b>',
+      '<code>' + escapeTelegramHtml_(chatId) + '</code>',
+      '<i>(Ketuk angka di atas untuk menyalin)</i>',
+      '',
+      'Masukkan angka tersebut ke kolom <b>Chat ID Grup Internal Cadangan</b> di Panel Internal SIGAP TAMU.'
+    ].join('\n');
+  } else {
+    replyText = [
+      'Halo <b>' + escapeTelegramHtml_(firstName) + '</b>,',
+      'Selamat datang di <b>Bot Notifikasi SIGAP TAMU — KPU Kabupaten Gorontalo</b>.',
+      '',
+      'Izin pengiriman notifikasi ke akun Telegram Anda <b>sudah aktif</b>.',
+      '',
+      '<b>Chat ID Telegram Anda:</b>',
+      '<code>' + escapeTelegramHtml_(chatId) + '</code>',
+      '<i>(Ketuk angka di atas untuk menyalin)</i>',
+      '',
+      'Silakan kirimkan angka <b>Chat ID</b> tersebut kepada <b>Super Admin SIGAP TAMU</b> agar notifikasi rencana kunjungan dan tamu hadir langsung masuk ke akun Anda.'
+    ].join('\n');
+  }
+
+  var sent = sendTelegramReply_(cfg.token, chatId, replyText);
+  return { ok: true, replied: sent };
 }

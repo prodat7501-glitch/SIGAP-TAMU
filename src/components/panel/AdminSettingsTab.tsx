@@ -26,7 +26,9 @@ import {
   fetchUsersInternal,
   manageInternalUser,
   manageOfficial,
+  removeTelegramWebhook,
   saveTelegramConfig,
+  setupTelegramWebhook,
   testTelegramNotification,
 } from '@/lib/gas-api';
 import { ROLE_LABELS } from '@/lib/formatters';
@@ -115,6 +117,7 @@ export function AdminSettingsTab({
   const [tgTestChatInput, setTgTestChatInput] = useState('');
   const [savingTg, setSavingTg] = useState(false);
   const [testingTg, setTestingTg] = useState(false);
+  const [togglingWebhook, setTogglingWebhook] = useState(false);
   const [tgMsg, setTgMsg] = useState<string | null>(null);
   const [tgErr, setTgErr] = useState<string | null>(null);
 
@@ -441,6 +444,34 @@ export function AdminSettingsTab({
       );
     } finally {
       setTestingTg(false);
+    }
+  };
+
+  const handleToggleWebhook = async (enable: boolean) => {
+    setTogglingWebhook(true);
+    setTgMsg(null);
+    setTgErr(null);
+    try {
+      const res = enable
+        ? await setupTelegramWebhook({
+            token,
+            app_url: tgAppUrlInput.trim() || undefined,
+          })
+        : await removeTelegramWebhook(token);
+      setTgConfig(res.data);
+      setTgMsg(
+        enable
+          ? `Balasan otomatis /start aktif di ${res.data.webhook_url || `${tgAppUrlInput.trim()}/api/telegram-webhook`}. Pimpinan cukup menekan Start pada bot SIGAP TAMU untuk langsung menerima Chat ID mereka.`
+          : 'Balasan otomatis /start telah dinonaktifkan.'
+      );
+    } catch (err) {
+      setTgErr(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengatur balasan otomatis /start Bot Telegram.'
+      );
+    } finally {
+      setTogglingWebhook(false);
     }
   };
 
@@ -982,9 +1013,10 @@ export function AdminSettingsTab({
                   className="sigap-input text-xs bg-white"
                 />
                 <p className="text-[11px] text-[#78716C]">
-                  Dapatkan angka Chat ID dengan mengirim pesan ke{' '}
-                  <code>@userinfobot</code> di Telegram, lalu pastikan pengguna sudah
-                  menekan <strong>/start</strong> pada bot SIGAP TAMU.
+                  Pimpinan cukup menekan <strong>Start</strong> pada bot SIGAP TAMU
+                  (jika fitur <em>Balasan /start</em> sudah aktif di bawah), bot akan
+                  otomatis membalas angka <strong>Chat ID</strong> mereka untuk dikirim
+                  ke Super Admin.
                 </p>
               </div>
             </div>
@@ -1055,24 +1087,41 @@ export function AdminSettingsTab({
               </p>
             </div>
 
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
-                tgConfig?.configured
-                  ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                  : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-              }`}
-            >
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`w-2 h-2 rounded-full ${
-                  tgConfig?.configured ? 'bg-[#15803D]' : 'bg-[#B45309]'
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                  tgConfig?.configured
+                    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                    : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
                 }`}
-              />
-              <span>
-                {tgConfig?.configured
-                  ? `Aktif${tgConfig.bot_username ? ` (@${tgConfig.bot_username})` : ''}`
-                  : 'Belum Diatur'}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    tgConfig?.configured ? 'bg-[#15803D]' : 'bg-[#B45309]'
+                  }`}
+                />
+                <span>
+                  {tgConfig?.configured
+                    ? `Bot Aktif${tgConfig.bot_username ? ` (@${tgConfig.bot_username})` : ''}`
+                    : 'Belum Diatur'}
+                </span>
               </span>
-            </span>
+              {tgConfig?.configured && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                    tgConfig.webhook_active
+                      ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                      : 'bg-[#FAF9F6] text-[#78716C] border-[#E7E5E4]'
+                  }`}
+                >
+                  <span>
+                    {tgConfig.webhook_active
+                      ? 'Balasan /start: Aktif'
+                      : 'Balasan /start: Belum Aktif'}
+                  </span>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 text-[11.5px] text-[#44403C] space-y-1">
@@ -1085,14 +1134,15 @@ export function AdminSettingsTab({
                 <code>/newbot</code>, lalu salin <strong>Token Bot</strong> yang diberikan.
               </li>
               <li>
-                Tempel Token Bot di bawah ini, lalu klik{' '}
-                <strong>Simpan Pengaturan Telegram</strong> (token disimpan terenkripsi
-                aman di Script Properties GAS, tidak tampil di aplikasi publik).
+                Tempel Token Bot di bawah ini, pastikan <strong>URL Aplikasi Publik</strong>{' '}
+                sesuai alamat Vercel Anda, lalu klik{' '}
+                <strong>Simpan Pengaturan Telegram</strong>.
               </li>
               <li>
-                Isi kolom <strong>Telegram Chat ID</strong> pada masing-masing akun di
-                atas (atau isi Chat ID Grup internal cadangan di bawah), lalu tekan{' '}
-                <strong>Kirim Pesan Uji Coba</strong>.
+                Klik <strong>Aktifkan Balasan /start</strong> agar setiap pimpinan cukup
+                menekan <strong>Start</strong> di bot SIGAP TAMU dan langsung mendapat
+                balasan angka <strong>Chat ID</strong> mereka (tanpa perlu buka{' '}
+                <code>@userinfobot</code>).
               </li>
             </ol>
           </div>
@@ -1184,7 +1234,28 @@ export function AdminSettingsTab({
                 {tgConfig?.configured && (
                   <button
                     type="button"
-                    disabled={savingTg}
+                    disabled={togglingWebhook || savingTg}
+                    onClick={() => void handleToggleWebhook(!tgConfig.webhook_active)}
+                    className={`sigap-btn-secondary text-xs py-1.5 px-3 ${
+                      tgConfig.webhook_active
+                        ? 'text-[#B45309] border-[#FDE68A] hover:bg-[#FFFBEB]'
+                        : 'text-[#15803D] border-[#BBF7D0] hover:bg-[#F0FDF4]'
+                    }`}
+                  >
+                    {togglingWebhook && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    <span>
+                      {tgConfig.webhook_active
+                        ? 'Matikan Balasan /start'
+                        : 'Aktifkan Balasan /start'}
+                    </span>
+                  </button>
+                )}
+                {tgConfig?.configured && (
+                  <button
+                    type="button"
+                    disabled={savingTg || togglingWebhook}
                     onClick={() => void handleDisconnectTelegram()}
                     className="sigap-btn-secondary text-xs py-1.5 px-3 text-[#B91C1C] border-[#FECACA] hover:bg-[#FEF2F2]"
                   >
@@ -1193,7 +1264,7 @@ export function AdminSettingsTab({
                 )}
                 <button
                   type="submit"
-                  disabled={savingTg}
+                  disabled={savingTg || togglingWebhook}
                   className="sigap-btn-primary text-xs py-1.5 px-3.5"
                 >
                   {savingTg ? (

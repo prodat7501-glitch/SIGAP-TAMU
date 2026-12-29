@@ -252,6 +252,19 @@ export async function testTelegramNotification(params: {
   return postGasAction('testTelegramNotification', params);
 }
 
+export async function setupTelegramWebhook(params: {
+  token: string;
+  app_url?: string;
+}): Promise<GasEnvelope<TelegramConfigStatus>> {
+  return postGasAction<TelegramConfigStatus>('setupTelegramWebhook', params);
+}
+
+export async function removeTelegramWebhook(
+  token: string
+): Promise<GasEnvelope<TelegramConfigStatus>> {
+  return postGasAction<TelegramConfigStatus>('removeTelegramWebhook', { token });
+}
+
 export async function changeOwnPin(params: {
   token: string;
   pin_lama: string;

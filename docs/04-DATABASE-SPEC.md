@@ -63,7 +63,7 @@ Spreadsheet terhubung otomatis dengan Google Apps Script (`SpreadsheetApp.getAct
 | D | `pin_akses` | String (SHA-256) | Hash SHA-256 PIN unik (minimal 6 karakter, tidak boleh duplikat antar-akun) |
 | E | `status_aktif` | Boolean | `TRUE` / `FALSE` |
 | F | `id_pejabat` | String | Tautan ke `STATUS_PIMPINAN.id_pejabat` (wajib untuk `PIMPINAN` & `PEJABAT`; kosong untuk `SEKRETARIS`, `RESEPSIONIS`, `SUPER_ADMIN`) |
-| G | `telegram_chat_id` | String | Opsional — ID Telegram akun untuk menerima notifikasi instan 24/7 sesuai cakupan RBAC (Token Bot disimpan di `PropertiesService`, bukan di sheet) |
+| G | `telegram_chat_id` | String | Opsional — ID Telegram akun untuk menerima notifikasi instan 24/7 sesuai cakupan RBAC (Token Bot, `TELEGRAM_WEBHOOK_URL`, & `TELEGRAM_WEBHOOK_SECRET` disimpan di `PropertiesService`, bukan di sheet) |
 
 ### Sheet 4: `RENCANA_KUNJUNGAN` (Jadwal Kunjungan Pra-Kedatangan)
 | Kolom | Nama Field | Tipe Data | Keterangan |

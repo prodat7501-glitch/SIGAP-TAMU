@@ -228,6 +228,8 @@ export interface TelegramConfigStatus {
   default_chat_id: string;
   app_url: string;
   linked_users_count: number;
+  webhook_active?: boolean;
+  webhook_url?: string;
 }
 
 export interface LoginResponse {
