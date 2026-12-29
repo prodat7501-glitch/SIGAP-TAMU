@@ -16,12 +16,18 @@ import {
   LogOut,
   MessageCircle,
   Search,
+  Trash2,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
-import { updateGuestDisposition } from '@/lib/gas-api';
+import {
+  deleteGuestVisit,
+  deletePlannedVisit,
+  updateGuestDisposition,
+} from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
+import { ConfirmDeleteModal } from '@/components/panel/ConfirmDeleteModal';
 import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
 import { getGuestHistorySummary } from '@/lib/guest-history';
 import {
@@ -50,6 +56,7 @@ interface GuestDispositionListProps {
   allPlans?: FullPlannedVisitRecord[];
   officials: OfficialRecord[];
   canRouteAll?: boolean;
+  isSuperAdmin?: boolean;
   onRefresh: () => void;
 }
 
@@ -64,6 +71,7 @@ export function GuestDispositionList({
   allPlans,
   officials,
   canRouteAll = false,
+  isSuperAdmin = false,
   onRefresh,
 }: GuestDispositionListProps) {
   const historyPlans = allPlans || approvedPlans;
@@ -79,6 +87,13 @@ export function GuestDispositionList({
   const [customRedirectTarget, setCustomRedirectTarget] = useState<string>('');
   const [savingTicket, setSavingTicket] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: 'GUEST' | 'PLAN';
+    code: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [zoomPhoto, setZoomPhoto] = useState<{
     src: string;
     fallback: string;
@@ -237,6 +252,48 @@ export function GuestDispositionList({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      if (deleteTarget.kind === 'GUEST') {
+        const res = await deleteGuestVisit({
+          token,
+          kode_tiket: deleteTarget.code,
+          hapus_survei: true,
+        });
+        const photoNote = res.data.photo_deleted
+          ? ' Foto swafoto di Google Drive telah dipindahkan ke Sampah.'
+          : '';
+        const surveyNote =
+          res.data.surveys_deleted > 0
+            ? ` ${res.data.surveys_deleted} data survei terkait ikut dihapus.`
+            : '';
+        setSuccessMsg(
+          `Kunjungan ${deleteTarget.code} (${deleteTarget.name}) berhasil dihapus.${photoNote}${surveyNote}`
+        );
+      } else {
+        await deletePlannedVisit({
+          token,
+          kode_rencana: deleteTarget.code,
+        });
+        setSuccessMsg(
+          `Rencana kunjungan ${deleteTarget.code} (${deleteTarget.name}) berhasil dihapus.`
+        );
+      }
+      setDeleteTarget(null);
+      onRefresh();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal menghapus data kunjungan.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Bar Filter & Pencarian */}
@@ -307,6 +364,23 @@ export function GuestDispositionList({
           ))}
         </div>
       </div>
+
+      {successMsg && (
+        <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 flex items-center justify-between gap-2 text-xs text-[#166534]">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" strokeWidth={1.75} />
+            <span>{successMsg}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="text-[#166534]/70 hover:text-[#166534] cursor-pointer"
+            aria-label="Tutup pesan berhasil"
+          >
+            <X className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#991B1B]">
@@ -452,6 +526,23 @@ export function GuestDispositionList({
                         />
                         <span>Proses Daftar Hadir</span>
                       </Link>
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: 'PLAN',
+                              code: plan.kode_rencana,
+                              name: plan.nama_tamu,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] cursor-pointer"
+                          title="Hapus rencana kunjungan (Khusus Super Admin)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Hapus</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -767,6 +858,30 @@ export function GuestDispositionList({
                       </span>
                     </span>
                   )}
+
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: 'GUEST',
+                          code: guest.kode_tiket,
+                          name: guest.nama_tamu,
+                        })
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] cursor-pointer disabled:opacity-50 ${
+                        guest.status_kunjungan === 'SELESAI' ||
+                        guest.status_kunjungan === 'DITOLAK_JADWAL_ULANG'
+                          ? 'ml-auto'
+                          : ''
+                      }`}
+                      title="Hapus data kunjungan, foto swafoto Drive, dan survei terkait (Khusus Super Admin)"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Hapus</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Form Catatan Disposisi Inline */}
@@ -974,6 +1089,24 @@ export function GuestDispositionList({
           </div>
         </div>
       )}
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget?.kind === 'GUEST'
+            ? 'Hapus Data Kunjungan Tamu?'
+            : 'Hapus Data Rencana Kunjungan?'
+        }
+        codeLabel={deleteTarget?.code || ''}
+        itemName={deleteTarget?.name || ''}
+        description={
+          deleteTarget?.kind === 'GUEST'
+            ? 'Baris kunjungan pada Google Sheets (DATA_TAMU), foto swafoto tamu di Google Drive (dipindahkan ke Sampah), serta data survei kepuasan yang terhubung dengan kode tiket ini akan dihapus.'
+            : 'Baris permohonan rencana kunjungan pada Google Sheets (RENCANA_KUNJUNGAN) akan dihapus dari sistem.'
+        }
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

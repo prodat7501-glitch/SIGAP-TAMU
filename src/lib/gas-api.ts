@@ -192,6 +192,27 @@ export async function updatePlannedVisitStatus(params: {
   return postGasAction('updatePlannedVisitStatus', params);
 }
 
+export async function deleteGuestVisit(params: {
+  token: string;
+  kode_tiket: string;
+  hapus_survei?: boolean;
+}): Promise<
+  GasEnvelope<{
+    deleted_ticket: string;
+    photo_deleted: boolean;
+    surveys_deleted: number;
+  }>
+> {
+  return postGasAction('deleteGuestVisit', params);
+}
+
+export async function deletePlannedVisit(params: {
+  token: string;
+  kode_rencana: string;
+}): Promise<GasEnvelope<{ deleted_plan: string }>> {
+  return postGasAction('deletePlannedVisit', params);
+}
+
 export async function manageOfficial(params: {
   token: string;
   mode?: 'upsert' | 'delete';

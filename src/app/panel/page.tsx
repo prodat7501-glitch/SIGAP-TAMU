@@ -554,6 +554,7 @@ export default function InternalPanelPage() {
                 allPlans={dashboard.daftar_rencana || []}
                 officials={dashboard.daftar_pejabat}
                 canRouteAll={isFullAccess}
+                isSuperAdmin={isSuperAdminRole}
                 onRefresh={() => void loadDashboard(session.token)}
               />
             )}
@@ -566,6 +567,7 @@ export default function InternalPanelPage() {
                 officials={dashboard.daftar_pejabat}
                 canRouteAll={isFullAccess}
                 canApprovePlan={canApprovePlan}
+                isSuperAdmin={isSuperAdminRole}
                 onRefresh={() => void loadDashboard(session.token)}
               />
             )}

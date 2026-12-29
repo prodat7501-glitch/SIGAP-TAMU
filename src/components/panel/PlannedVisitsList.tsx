@@ -13,11 +13,16 @@ import {
   Lock,
   MessageCircle,
   Send,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
-import { updatePlannedVisitStatus } from '@/lib/gas-api';
+import {
+  deletePlannedVisit,
+  updatePlannedVisitStatus,
+} from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
+import { ConfirmDeleteModal } from '@/components/panel/ConfirmDeleteModal';
 import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
 import { getGuestHistorySummary } from '@/lib/guest-history';
 import {
@@ -42,6 +47,7 @@ interface PlannedVisitsListProps {
   officials?: OfficialRecord[];
   canRouteAll?: boolean;
   canApprovePlan?: boolean;
+  isSuperAdmin?: boolean;
   onRefresh: () => void;
 }
 
@@ -71,10 +77,17 @@ export function PlannedVisitsList({
   officials = [],
   canRouteAll = false,
   canApprovePlan = true,
+  isSuperAdmin = false,
   onRefresh,
 }: PlannedVisitsListProps) {
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    code: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Form Arahkan Tujuan
   const [routingCode, setRoutingCode] = useState<string | null>(null);
@@ -210,6 +223,32 @@ export function PlannedVisitsList({
     void handleUpdate(plan.kode_rencana, 'JADWAL_ULANG', finalNote);
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await deletePlannedVisit({
+        token,
+        kode_rencana: deleteTarget.code,
+      });
+      setSuccessMsg(
+        `Rencana kunjungan ${deleteTarget.code} (${deleteTarget.name}) berhasil dihapus dari sistem.`
+      );
+      setDeleteTarget(null);
+      onRefresh();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menghapus rencana kunjungan.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (plans.length === 0) {
     return (
       <div className="sigap-card p-10 text-center space-y-1.5">
@@ -225,6 +264,23 @@ export function PlannedVisitsList({
 
   return (
     <div className="space-y-3">
+      {successMsg && (
+        <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-3 flex items-center justify-between gap-2 text-xs text-[#166534]">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" strokeWidth={1.75} />
+            <span>{successMsg}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="text-[#166534]/70 hover:text-[#166534] cursor-pointer"
+            aria-label="Tutup pesan berhasil"
+          >
+            <X className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
           {errorMsg}
@@ -370,74 +426,94 @@ export function PlannedVisitsList({
                 )}
               </div>
 
-              {p.status_rencana === 'TERJADWAL' ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {canApprovePlan && (
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() =>
-                        void handleUpdate(
-                          p.kode_rencana,
-                          'DISETUJUI',
-                          'Jadwal kunjungan disetujui. Silakan hadir sesuai waktu yang dijadwalkan.'
-                        )
-                      }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#15803D] hover:bg-[#166534] text-white cursor-pointer disabled:opacity-50"
-                    >
-                      {isSaving ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      )}
-                      <span>Setujui Jadwal</span>
-                    </button>
-                  )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {p.status_rencana === 'TERJADWAL' ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canApprovePlan && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() =>
+                          void handleUpdate(
+                            p.kode_rencana,
+                            'DISETUJUI',
+                            'Jadwal kunjungan disetujui. Silakan hadir sesuai waktu yang dijadwalkan.'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#15803D] hover:bg-[#166534] text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {isSaving ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        )}
+                        <span>Setujui Jadwal</span>
+                      </button>
+                    )}
 
-                  {canRouteAll && officials.length > 0 && (
+                    {canRouteAll && officials.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => openRouteForm(p)}
+                        className={
+                          !canApprovePlan
+                            ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7F1D1D] hover:bg-[#881337] text-white cursor-pointer disabled:opacity-50'
+                            : 'sigap-btn-secondary text-xs py-1.5 px-3'
+                        }
+                      >
+                        <Forward
+                          className={`w-3.5 h-3.5 ${!canApprovePlan ? 'text-[#FDE68A]' : 'text-[#7F1D1D]'}`}
+                          strokeWidth={1.75}
+                        />
+                        <span>Arahkan Tujuan</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       disabled={isSaving}
-                      onClick={() => openRouteForm(p)}
-                      className={
-                        !canApprovePlan
-                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7F1D1D] hover:bg-[#881337] text-white cursor-pointer disabled:opacity-50'
-                          : 'sigap-btn-secondary text-xs py-1.5 px-3'
-                      }
+                      onClick={() => openRescheduleForm(p)}
+                      className="sigap-btn-secondary text-xs py-1.5 px-3"
                     >
-                      <Forward
-                        className={`w-3.5 h-3.5 ${!canApprovePlan ? 'text-[#FDE68A]' : 'text-[#7F1D1D]'}`}
+                      <CalendarClock
+                        className="w-3.5 h-3.5 text-[#B45309]"
                         strokeWidth={1.75}
                       />
-                      <span>Arahkan Tujuan</span>
+                      <span>Jadwalkan Ulang</span>
                     </button>
-                  )}
+                  </div>
+                ) : (
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F5F5F4] text-[#57534E] border border-[#E7E5E4]"
+                    title="Keputusan sudah dikunci untuk mencegah perubahan ganda atau klik berulang."
+                  >
+                    <Lock className="w-3.5 h-3.5 text-[#78716C]" strokeWidth={1.75} />
+                    <span>
+                      Keputusan terkunci:{' '}
+                      <strong className="text-[#292524]">{meta.label}</strong>
+                    </span>
+                  </div>
+                )}
 
+                {isSuperAdmin && (
                   <button
                     type="button"
                     disabled={isSaving}
-                    onClick={() => openRescheduleForm(p)}
-                    className="sigap-btn-secondary text-xs py-1.5 px-3"
+                    onClick={() =>
+                      setDeleteTarget({
+                        code: p.kode_rencana,
+                        name: p.nama_tamu,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] cursor-pointer disabled:opacity-50"
+                    title="Hapus rencana kunjungan (Khusus Super Admin)"
                   >
-                    <CalendarClock
-                      className="w-3.5 h-3.5 text-[#B45309]"
-                      strokeWidth={1.75}
-                    />
-                    <span>Jadwalkan Ulang</span>
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Hapus</span>
                   </button>
-                </div>
-              ) : (
-                <div
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F5F5F4] text-[#57534E] border border-[#E7E5E4]"
-                  title="Keputusan sudah dikunci untuk mencegah perubahan ganda atau klik berulang."
-                >
-                  <Lock className="w-3.5 h-3.5 text-[#78716C]" strokeWidth={1.75} />
-                  <span>
-                    Keputusan terkunci:{' '}
-                    <strong className="text-[#292524]">{meta.label}</strong>
-                  </span>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* Form Inline: Alasan & Usulan Jadwal Pengganti */}
@@ -676,6 +752,16 @@ export function PlannedVisitsList({
           </article>
         );
       })}
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Hapus Data Rencana Kunjungan?"
+        codeLabel={deleteTarget?.code || ''}
+        itemName={deleteTarget?.name || ''}
+        description="Baris permohonan rencana kunjungan pada Google Sheets (RENCANA_KUNJUNGAN) akan dihapus dari sistem."
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

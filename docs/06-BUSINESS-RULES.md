@@ -33,7 +33,7 @@ Isolasi data **WAJIB** ditegakkan di sisi server (`Code.gs`), bukan hanya disemb
    - **Tidak berwenang menyetujui rencana kunjungan (`DISETUJUI`)** — ditolak di server maupun disembunyikan di UI. Persetujuan jadwal kunjungan hanya dilakukan oleh **Pejabat Tujuan**, **Sekretaris Pimpinan**, atau **Super Admin**, dan setiap perubahan status/pengarahan otomatis mencatat stempel **nama petugas, peran, serta jam WITA**.
    - Dapat mengelola kehadiran semua pejabat dan pengaturan tampil di dashboard.
 4. **Super Admin (`SUPER_ADMIN`):**
-   - Memiliki seluruh wewenang Front Office ditambah otoritas tunggal untuk mengelola master pejabat (`manageOfficial`) dan master akun internal (`getUsersInternal`, `manageInternalUser`).
+   - Memiliki seluruh wewenang Front Office ditambah otoritas tunggal untuk mengelola master pejabat (`manageOfficial`), master akun internal (`getUsersInternal`, `manageInternalUser`), serta menghapus data kunjungan tamu (`deleteGuestVisit` — termasuk memindahkan foto swafoto di Google Drive ke Sampah & menghapus survei terkait) dan rencana kunjungan (`deletePlannedVisit`) melalui konfirmasi ganda di UI.
 
 ## 4. Keamanan PIN, Privasi Data, Anti-Injeksi & Stabilitas Transaksi
 1. **Manajemen PIN, Anti Brute-Force & Revokasi Sesi Instan:**

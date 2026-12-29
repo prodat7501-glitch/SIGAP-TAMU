@@ -47,3 +47,5 @@
 | `removeTelegramWebhook` | `SUPER_ADMIN` | `token` | Memanggil `deleteWebhook` pada Telegram Bot API dan menghapus `TELEGRAM_WEBHOOK_URL` / `TELEGRAM_WEBHOOK_SECRET` dari `PropertiesService`. |
 | `telegramWebhook` | Relay Vercel (verifikasi `webhook_secret`) | `webhook_secret`, `update` | Endpoint internal yang diteruskan oleh `src/app/api/telegram-webhook/route.ts`; memverifikasi `TELEGRAM_WEBHOOK_SECRET` secara constant-time dan membalas Chat ID pribadi/grup otomatis. |
 | `testTelegramNotification` | `SUPER_ADMIN` | `token`, `chat_id?` | Mengirim pesan uji coba Bot Telegram ke `chat_id` tujuan (atau default/akun admin) untuk memastikan koneksi aktif. |
+| `deleteGuestVisit` | `SUPER_ADMIN` | `token`, `kode_tiket`, `hapus_survei?` | Menghapus baris kunjungan di `DATA_TAMU`, memindahkan foto swafoto (`drive_file_id`) ke Sampah Google Drive, serta menghapus survei kepuasan terkait di `SURVEI_KEPUASAN` (bila `hapus_survei` bukan `false`). |
+| `deletePlannedVisit` | `SUPER_ADMIN` | `token`, `kode_rencana` | Menghapus baris rencana kunjungan di `RENCANA_KUNJUNGAN`. |

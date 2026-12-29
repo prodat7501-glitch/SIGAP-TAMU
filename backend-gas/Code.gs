@@ -509,6 +509,20 @@ function doPost(e) {
           handleUpdatePlannedVisitStatus_(payload, userPlan)
         );
 
+      case 'deleteGuestVisit':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Data kunjungan tamu berhasil dihapus dari sistem.',
+          handleDeleteGuestVisit_(payload)
+        );
+
+      case 'deletePlannedVisit':
+        requireAuth_(payload.token, ['SUPER_ADMIN']);
+        return jsonSuccess_(
+          'Data rencana kunjungan berhasil dihapus dari sistem.',
+          handleDeletePlannedVisit_(payload)
+        );
+
       case 'manageOfficial':
         var userOff = requireAuth_(payload.token, ['SUPER_ADMIN']);
         return jsonSuccess_(
@@ -2147,6 +2161,102 @@ function handleUpdatePlannedVisitStatus_(payload, currentUser) {
   }
 
   throw new Error('Rencana kunjungan "' + kodeRencana + '" tidak ditemukan.');
+}
+
+function handleDeleteGuestVisit_(payload) {
+  var kodeTiket = String(payload.kode_tiket || '').trim().toUpperCase();
+  var hapusSurvei = payload.hapus_survei !== false;
+
+  if (!kodeTiket) {
+    throw new Error('Kode tiket wajib ditentukan.');
+  }
+
+  var lock = LockService.getScriptLock();
+  var acquired = lock.tryLock(20000);
+  if (!acquired) {
+    throw new Error('Sistem sedang sibuk. Mohon ulangi beberapa saat lagi.');
+  }
+
+  try {
+    var found = findGuestRowByTicket_(kodeTiket);
+    if (!found) {
+      throw new Error('Tiket "' + kodeTiket + '" tidak ditemukan.');
+    }
+
+    var driveFileId = String(found.record.drive_file_id || '').trim();
+    var photoDeleted = false;
+    if (driveFileId) {
+      try {
+        var driveFile = DriveApp.getFileById(driveFileId);
+        driveFile.setTrashed(true);
+        photoDeleted = true;
+      } catch (driveErr) {
+        Logger.log('Hapus foto swafoto Drive (' + driveFileId + ') dilewati: ' + formatErrorMessage_(driveErr));
+      }
+    }
+
+    found.sheet.deleteRow(found.rowNumber);
+
+    var surveysDeleted = 0;
+    if (hapusSurvei) {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var surveySheet = ss.getSheetByName(CONFIG.SHEETS.SURVEI_KEPUASAN);
+      if (surveySheet && surveySheet.getLastRow() >= 2) {
+        var sData = surveySheet.getDataRange().getValues();
+        for (var sr = sData.length - 1; sr >= 1; sr--) {
+          if (String(sData[sr][2] || '').trim().toUpperCase() === kodeTiket) {
+            surveySheet.deleteRow(sr + 1);
+            surveysDeleted++;
+          }
+        }
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      deleted_ticket: kodeTiket,
+      photo_deleted: photoDeleted,
+      surveys_deleted: surveysDeleted
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeletePlannedVisit_(payload) {
+  var kodeRencana = String(payload.kode_rencana || '').trim().toUpperCase();
+  if (!kodeRencana) {
+    throw new Error('Kode rencana kunjungan wajib ditentukan.');
+  }
+
+  var lock = LockService.getScriptLock();
+  var acquired = lock.tryLock(20000);
+  if (!acquired) {
+    throw new Error('Sistem sedang sibuk. Mohon ulangi beberapa saat lagi.');
+  }
+
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+    if (!sheet || sheet.getLastRow() < 2) {
+      throw new Error('Rencana kunjungan "' + kodeRencana + '" tidak ditemukan.');
+    }
+
+    var data = sheet.getDataRange().getValues();
+    for (var r = 1; r < data.length; r++) {
+      if (String(data[r][0] || '').trim().toUpperCase() === kodeRencana) {
+        sheet.deleteRow(r + 1);
+        SpreadsheetApp.flush();
+        return {
+          deleted_plan: kodeRencana
+        };
+      }
+    }
+
+    throw new Error('Rencana kunjungan "' + kodeRencana + '" tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleManageOfficial_(payload, currentUser) {
