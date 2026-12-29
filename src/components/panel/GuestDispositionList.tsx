@@ -112,6 +112,13 @@ export function GuestDispositionList({
   const filteredGuests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return guests.filter((g) => {
+      // Tamu yang sudah selesai kunjungan (Check-Out) atau dijadwalkan ulang otomatis pindah ke tab Riwayat Tamu
+      if (
+        g.status_kunjungan === 'SELESAI' ||
+        g.status_kunjungan === 'DITOLAK_JADWAL_ULANG'
+      ) {
+        return false;
+      }
       if (onlyToday && g.waktu_masuk) {
         const d = new Date(g.waktu_masuk);
         if (!Number.isNaN(d.getTime())) {
@@ -341,12 +348,10 @@ export function GuestDispositionList({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { key: 'ALL', label: 'Semua Status' },
+              { key: 'ALL', label: 'Semua Aktif' },
               { key: 'MENUNGGU_KONFIRMASI', label: 'Menunggu Konfirmasi' },
               { key: 'DISETUJUI_MASUK', label: 'Disetujui / Bertamu' },
               { key: 'DIALIHKAN', label: 'Dialihkan' },
-              { key: 'DITOLAK_JADWAL_ULANG', label: 'Dijadwalkan Ulang' },
-              { key: 'SELESAI', label: 'Selesai' },
             ] as Array<{ key: StatusFilter; label: string }>
           ).map((tab) => (
             <button
@@ -557,12 +562,11 @@ export function GuestDispositionList({
         filteredApprovedPlans.length === 0 ? (
           <div className="sigap-card p-10 text-center space-y-2">
             <p className="text-sm font-semibold text-[#292524]">
-              Belum ada data kunjungan yang sesuai dengan penyaringan.
+              Tidak ada tamu aktif di antrean maupun rencana yang menunggu datang.
             </p>
             <p className="text-xs text-[#78716C]">
-              {onlyToday
-                ? 'Anda dapat menonaktifkan filter "Hanya Hari Ini" untuk melihat riwayat kunjungan sebelumnya.'
-                : 'Daftar kunjungan tamu baru akan tampil secara otomatis di sini.'}
+              Tamu yang sudah selesai kunjungan (Check-Out) atau dijadwalkan ulang
+              otomatis berpindah ke tab <strong>Riwayat Tamu</strong>.
             </p>
           </div>
         ) : (

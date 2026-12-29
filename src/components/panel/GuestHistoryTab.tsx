@@ -11,8 +11,12 @@ import {
   History,
   MessageCircle,
   Search,
+  Trash2,
   Users,
+  X,
 } from 'lucide-react';
+import { deleteGuestVisit, deletePlannedVisit } from '@/lib/gas-api';
+import { ConfirmDeleteModal } from '@/components/panel/ConfirmDeleteModal';
 import {
   formatVisitCategory,
   formatWhatsAppLink,
@@ -22,16 +26,75 @@ import { buildVisitorHistoryDirectory } from '@/lib/guest-history';
 import type { FullGuestRecord, FullPlannedVisitRecord } from '@/types/sigap';
 
 interface GuestHistoryTabProps {
+  token?: string;
   guests: FullGuestRecord[];
   plans: FullPlannedVisitRecord[];
+  isSuperAdmin?: boolean;
+  onRefresh?: () => void;
 }
 
 type HistoryFilter = 'ALL' | 'RESCHEDULED' | 'ACCEPTED' | 'RETURNING';
 
-export function GuestHistoryTab({ guests, plans }: GuestHistoryTabProps) {
+export function GuestHistoryTab({
+  token = '',
+  guests,
+  plans,
+  isSuperAdmin = false,
+  onRefresh,
+}: GuestHistoryTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<HistoryFilter>('ALL');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: 'GUEST' | 'PLAN';
+    code: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !token) return;
+    setDeleting(true);
+    setSuccessMsg(null);
+    setErrorMsg(null);
+    try {
+      if (deleteTarget.kind === 'GUEST') {
+        const res = await deleteGuestVisit({
+          token,
+          kode_tiket: deleteTarget.code,
+          hapus_survei: true,
+        });
+        const photoNote = res.data.photo_deleted
+          ? ' Foto swafoto di Google Drive telah dipindahkan ke Sampah.'
+          : '';
+        const surveyNote =
+          res.data.surveys_deleted > 0
+            ? ` ${res.data.surveys_deleted} data survei terkait ikut dihapus.`
+            : '';
+        setSuccessMsg(
+          `Riwayat kunjungan ${deleteTarget.code} (${deleteTarget.name}) berhasil dihapus.${photoNote}${surveyNote}`
+        );
+      } else {
+        await deletePlannedVisit({
+          token,
+          kode_rencana: deleteTarget.code,
+        });
+        setSuccessMsg(
+          `Rencana kunjungan ${deleteTarget.code} (${deleteTarget.name}) berhasil dihapus.`
+        );
+      }
+      setDeleteTarget(null);
+      onRefresh?.();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal menghapus riwayat kunjungan.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const directory = useMemo(
     () => buildVisitorHistoryDirectory(guests, plans),
@@ -179,6 +242,30 @@ export function GuestHistoryTab({ guests, plans }: GuestHistoryTabProps) {
           ))}
         </div>
       </div>
+
+      {/* Pesan Status Hapus (Super Admin) */}
+      {successMsg && (
+        <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] p-3 flex items-center justify-between gap-2 text-xs text-[#166534]">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" strokeWidth={1.75} />
+            <span>{successMsg}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="text-[#166534]/70 hover:text-[#166534] cursor-pointer"
+            aria-label="Tutup pesan berhasil"
+          >
+            <X className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Daftar Profil Riwayat Tamu */}
       {filtered.length === 0 ? (
@@ -351,9 +438,28 @@ export function GuestHistoryTab({ guests, plans }: GuestHistoryTabProps) {
                           )}
                         </div>
 
-                        <span className="text-[11px] text-[#78716C] shrink-0">
-                          {ev.dateLabel}
-                        </span>
+                        <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                          <span className="text-[11px] text-[#78716C]">
+                            {ev.dateLabel}
+                          </span>
+                          {isSuperAdmin && token && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: ev.type === 'KUNJUNGAN' ? 'GUEST' : 'PLAN',
+                                  code: ev.code,
+                                  name: v.nama_tamu,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] cursor-pointer"
+                              title="Hapus data kunjungan (Khusus Super Admin)"
+                            >
+                              <Trash2 className="w-3 h-3" strokeWidth={1.75} />
+                              <span>Hapus</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -363,6 +469,25 @@ export function GuestHistoryTab({ guests, plans }: GuestHistoryTabProps) {
           })}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget?.kind === 'GUEST'
+            ? 'Hapus Riwayat Kunjungan Tamu?'
+            : 'Hapus Riwayat Rencana Kunjungan?'
+        }
+        codeLabel={deleteTarget?.code || ''}
+        itemName={deleteTarget?.name || ''}
+        description={
+          deleteTarget?.kind === 'GUEST'
+            ? 'Baris kunjungan pada Google Sheets (DATA_TAMU), foto swafoto tamu di Google Drive (dipindahkan ke Sampah), serta data survei kepuasan yang terhubung dengan kode tiket ini akan dihapus.'
+            : 'Baris permohonan rencana kunjungan pada Google Sheets (RENCANA_KUNJUNGAN) akan dihapus dari sistem.'
+        }
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

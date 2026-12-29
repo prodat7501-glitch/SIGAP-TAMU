@@ -617,8 +617,11 @@ export default function InternalPanelPage() {
 
             {activeTab === 'riwayat' && (
               <GuestHistoryTab
+                token={session.token}
                 guests={dashboard.daftar_tamu}
                 plans={dashboard.daftar_rencana || []}
+                isSuperAdmin={isSuperAdminRole}
+                onRefresh={() => void loadDashboard(session.token)}
               />
             )}
 
