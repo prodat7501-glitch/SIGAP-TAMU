@@ -465,7 +465,11 @@ export default function InternalPanelPage() {
             <span>Riwayat Tamu</span>
             {rescheduledVisitorsCount > 0 && (
               <span
-                className="px-1.5 py-0.5 rounded bg-[#B45309] text-white text-[10px] font-bold"
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                  activeTab === 'riwayat'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#E7E5E4] text-[#57534E]'
+                }`}
                 title="Jumlah tamu yang pernah diminta menjadwalkan ulang"
               >
                 {rescheduledVisitorsCount}
@@ -500,7 +504,14 @@ export default function InternalPanelPage() {
             <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
             <span>Laporan &amp; Survei</span>
             {dashboard && surveyFeedbackCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#B45309] text-white text-[10px] font-bold">
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                  activeTab === 'laporan'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#E7E5E4] text-[#57534E]'
+                }`}
+                title="Jumlah survei yang memuat saran dan masukan"
+              >
                 {surveyFeedbackCount}
               </span>
             )}
