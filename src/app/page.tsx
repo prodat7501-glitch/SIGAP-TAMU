@@ -44,13 +44,16 @@ function getWitaClockInfo(): {
   isServiceOpen: boolean;
 } {
   const now = new Date();
-  const dateLabel = new Intl.DateTimeFormat('id-ID', {
+  const dateParts = new Intl.DateTimeFormat('id-ID', {
     weekday: 'long',
     day: '2-digit',
-    month: 'short',
+    month: '2-digit',
     year: 'numeric',
     timeZone: 'Asia/Makassar',
-  }).format(now);
+  }).formatToParts(now);
+  const getPart = (t: string) =>
+    dateParts.find((p) => p.type === t)?.value || '';
+  const dateLabel = `${getPart('weekday')}, ${getPart('day')}-${getPart('month')}-${getPart('year')}`;
 
   const timeParts = new Intl.DateTimeFormat('id-ID', {
     hour: '2-digit',

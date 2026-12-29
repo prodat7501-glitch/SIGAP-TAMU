@@ -178,13 +178,32 @@ export function formatIndonesianDateTime(isoString?: string | null): string {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return String(isoString);
 
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Makassar',
+    }).formatToParts(date);
+    const get = (type: string) =>
+      parts.find((p) => p.type === type)?.value || '';
+    const dd = get('day');
+    const mm = get('month');
+    const yyyy = get('year');
+    const hh = get('hour') === '24' ? '00' : get('hour');
+    const min = get('minute');
+    return `${dd}-${mm}-${yyyy}, ${hh}:${min}`;
+  } catch {
+    const dd = String(date.getDate()).padStart(2, '0');
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const yyyy = date.getFullYear();
+    const hh = String(date.getHours()).padStart(2, '0');
+    const min = String(date.getMinutes()).padStart(2, '0');
+    return `${dd}-${mm}-${yyyy}, ${hh}:${min}`;
+  }
 }
 
 export function formatIndonesianTime(isoString?: string | null): string {
@@ -289,36 +308,32 @@ export const PLAN_STATUS_META: Record<
 export function formatPlanDateIndo(raw?: string | null): string {
   const s = String(raw || '').trim();
   if (!s) return '—';
-  const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
+  const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (ymdMatch) {
     const [, y, m, d] = ymdMatch;
-    return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1] || m} ${y}`;
+    return `${d}-${m}-${y}`;
+  }
+  const dmyMatch = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmyMatch) {
+    return s;
   }
   const dt = new Date(s);
   if (!Number.isNaN(dt.getTime())) {
     try {
-      return new Intl.DateTimeFormat('id-ID', {
+      const parts = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
-        month: 'short',
+        month: '2-digit',
         year: 'numeric',
         timeZone: 'Asia/Makassar',
-      }).format(dt);
+      }).formatToParts(dt);
+      const get = (type: string) =>
+        parts.find((p) => p.type === type)?.value || '';
+      return `${get('day')}-${get('month')}-${get('year')}`;
     } catch {
-      return dt.toLocaleDateString('id-ID');
+      const dd = String(dt.getDate()).padStart(2, '0');
+      const mm = String(dt.getMonth() + 1).padStart(2, '0');
+      const yyyy = dt.getFullYear();
+      return `${dd}-${mm}-${yyyy}`;
     }
   }
   return s;

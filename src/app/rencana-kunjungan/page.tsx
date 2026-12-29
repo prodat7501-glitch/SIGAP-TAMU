@@ -32,6 +32,7 @@ import { ThankYouBannerCard } from '@/components/ThankYouBannerCard';
 import { TupoksiHelper } from '@/components/TupoksiHelper';
 import { fetchPublicStatus, submitPlannedVisit } from '@/lib/gas-api';
 import {
+  formatPlanDateIndo,
   formatVisitCategory,
   GENERASI_USIA_OPTIONS,
   JENIS_KELAMIN_OPTIONS,
@@ -367,7 +368,8 @@ function RencanaKunjunganContent() {
                 <div>
                   <dt className="text-xs text-[#78716C]">Jadwal Rencana</dt>
                   <dd className="font-bold text-[#7F1D1D]">
-                    {createdPlan.tanggal_rencana} • Pukul {createdPlan.jam_rencana}
+                    {formatPlanDateIndo(createdPlan.tanggal_rencana)} • Pukul{' '}
+                    {createdPlan.jam_rencana}
                   </dd>
                 </div>
                 <div>

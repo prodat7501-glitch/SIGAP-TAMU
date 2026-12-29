@@ -58,3 +58,4 @@
   - Panduan Kamera: *"Arahkan wajah Anda ke dalam bingkai kamera dengan pencahayaan yang cukup."*
   - Pesan Error Kamera: *"Wajah belum terlihat jelas. Mohon posisikan wajah menghadap lurus ke kamera."*
   - Konfirmasi Sukses & Ucapan Terima Kasih: Menggunakan komponen terpadu (`ThankYouBannerCard`) setelah pengisian Rencana Kunjungan, Daftar Hadir Tamu, dan Survei Kepuasan.
+  - **Standar Format Tanggal (`DD-MM-YYYY`):** Seluruh tampilan tanggal di aplikasi publik, Panel Internal, stempel jejak audit, draf pesan WhatsApp, maupun notifikasi Bot Telegram (termasuk pesan uji coba) wajib menggunakan format **`DD-MM-YYYY`** (misal: `03-01-2027` atau `03-01-2027, 14:00 WITA`), sementara penyimpanan internal Google Sheets dan atribut `value` input HTML tetap menggunakan format ISO `YYYY-MM-DD`.

@@ -2766,7 +2766,7 @@ function formatRoleLabel_(role) {
 function formatAuditStamp_(currentUser) {
   var nama = cleanText_((currentUser && currentUser.nama_petugas) || 'Petugas', 80);
   var roleLabel = formatRoleLabel_(currentUser && currentUser.role);
-  var waktu = formatDatePart_(new Date(), 'dd/MM/yyyy HH:mm') + ' WITA';
+  var waktu = formatDatePart_(new Date(), 'dd-MM-yyyy HH:mm') + ' WITA';
   return nama + ' (' + roleLabel + ') • ' + waktu;
 }
 
@@ -2838,6 +2838,24 @@ function getDefaultLeaderNote_(status) {
 
 function formatDatePart_(dateObj, pattern) {
   return Utilities.formatDate(dateObj, CONFIG.TIMEZONE, pattern);
+}
+
+function formatDateDdMmYyyy_(raw) {
+  var s = String(raw === undefined || raw === null ? '' : raw).trim();
+  if (!s) return '—';
+  var ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) {
+    return ymd[3] + '-' + ymd[2] + '-' + ymd[1];
+  }
+  var dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})/);
+  if (dmy) {
+    return dmy[1] + '-' + dmy[2] + '-' + dmy[3];
+  }
+  var dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    return formatDatePart_(dt, 'dd-MM-yyyy');
+  }
+  return s;
 }
 
 function sanitizeSheetCell_(value) {
@@ -3244,7 +3262,7 @@ function sendTelegramPlannedVisitNotification_(plan) {
   var text = [
     '<b>RENCANA KUNJUNGAN BARU — SIGAP TAMU</b>',
     'Kode: <code>' + escapeTelegramHtml_(plan.kode_rencana) + '</code>',
-    'Jadwal: <b>' + escapeTelegramHtml_(plan.tanggal_rencana) + ' • Pukul ' + escapeTelegramHtml_(plan.jam_rencana) + ' WITA</b>',
+    'Jadwal: <b>' + escapeTelegramHtml_(formatDateDdMmYyyy_(plan.tanggal_rencana)) + ' • Pukul ' + escapeTelegramHtml_(plan.jam_rencana) + ' WITA</b>',
     'Nama: <b>' + escapeTelegramHtml_(plan.nama_tamu) + '</b> (' + escapeTelegramHtml_(plan.jumlah_rombongan) + ' orang)',
     'Instansi: ' + escapeTelegramHtml_(plan.asal_instansi),
     'Tujuan: <b>' + escapeTelegramHtml_(plan.tujuan_pejabat) + '</b>',
@@ -3380,7 +3398,7 @@ function handleTestTelegramNotification_(payload, currentUser) {
     'Halo ' + escapeTelegramHtml_(currentUser.nama_petugas) + ',',
     'Bot Telegram SIGAP TAMU berhasil terhubung dan aktif 24/7 untuk mengirim pemberitahuan rencana kunjungan dan tamu hadir.',
     '',
-    'Waktu Server: ' + formatDatePart_(new Date(), 'dd/MM/yyyy HH:mm') + ' WITA'
+    'Waktu Server: ' + formatDatePart_(new Date(), 'dd-MM-yyyy HH:mm') + ' WITA'
   ].join('\n');
 
   var ok = sendTelegramMessage_(cfg.token, targetChatId, text, cfg.appUrl + '/panel');
