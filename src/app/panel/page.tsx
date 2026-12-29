@@ -327,6 +327,46 @@ export default function InternalPanelPage() {
       ).filter((v) => v.rescheduleCount > 0).length
     : 0;
 
+  const showSelfStatusAtTop = role === 'PIMPINAN' || role === 'PEJABAT';
+
+  const leaderStatusSection = (
+    <div ref={leaderPresenceRef} className="no-print scroll-mt-24">
+      <LeaderStatusControl
+        token={session.token}
+        pimpinan={dashboard?.pimpinan || null}
+        officials={
+          dashboard?.daftar_pejabat_kelola || dashboard?.daftar_pejabat || []
+        }
+        canToggleDashboard={isFullAccess}
+        onUpdated={(updated) => {
+          setDashboard((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  pimpinan:
+                    updated.id_pejabat === 'PIM-01'
+                      ? { ...prev.pimpinan, ...updated }
+                      : prev.pimpinan,
+                  daftar_pejabat: prev.daftar_pejabat.map((o) =>
+                    o.id_pejabat === updated.id_pejabat
+                      ? { ...o, ...updated }
+                      : o
+                  ),
+                  daftar_pejabat_kelola: (
+                    prev.daftar_pejabat_kelola || prev.daftar_pejabat
+                  ).map((o) =>
+                    o.id_pejabat === updated.id_pejabat
+                      ? { ...o, ...updated }
+                      : o
+                  ),
+                }
+              : prev
+          );
+        }}
+      />
+    </div>
+  );
+
   return (
     <SplitLayoutShell
       eyebrow={ROLE_LABELS[session.user.role] || session.user.role}
@@ -336,6 +376,9 @@ export default function InternalPanelPage() {
       pendingPlansCount={pendingPlansCount}
     >
       <div className="space-y-6">
+        {/* Untuk Pimpinan/Pejabat (1 baris status pribadi), tampilkan paling atas sebelum Manajemen Pelayanan Tamu */}
+        {showSelfStatusAtTop && leaderStatusSection}
+
         {/* Bar Kontrol Atas */}
         <section className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
           <div>
@@ -627,42 +670,10 @@ export default function InternalPanelPage() {
           </>
         ) : null}
 
-        {/* Kontrol Status Kehadiran Pimpinan & Pejabat (Diletakkan di Bagian Bawah) */}
-        <div ref={leaderPresenceRef} className="no-print pt-2 scroll-mt-24">
-          <LeaderStatusControl
-            token={session.token}
-            pimpinan={dashboard?.pimpinan || null}
-            officials={
-              dashboard?.daftar_pejabat_kelola || dashboard?.daftar_pejabat || []
-            }
-            canToggleDashboard={isFullAccess}
-            onUpdated={(updated) => {
-              setDashboard((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      pimpinan:
-                        updated.id_pejabat === 'PIM-01'
-                          ? { ...prev.pimpinan, ...updated }
-                          : prev.pimpinan,
-                      daftar_pejabat: prev.daftar_pejabat.map((o) =>
-                        o.id_pejabat === updated.id_pejabat
-                          ? { ...o, ...updated }
-                          : o
-                      ),
-                      daftar_pejabat_kelola: (
-                        prev.daftar_pejabat_kelola || prev.daftar_pejabat
-                      ).map((o) =>
-                        o.id_pejabat === updated.id_pejabat
-                          ? { ...o, ...updated }
-                          : o
-                      ),
-                    }
-                  : prev
-              );
-            }}
-          />
-        </div>
+        {/* Untuk Super Admin/FO/Sekretaris (banyak pejabat), tetap tampilkan di bagian bawah agar tab operasional di atas */}
+        {!showSelfStatusAtTop && (
+          <div className="pt-2">{leaderStatusSection}</div>
+        )}
       </div>
 
       {showChangePinModal && (
