@@ -182,6 +182,7 @@ export function GuestbookForm({
         }
       }
 
+      window.dispatchEvent(new CustomEvent('sigap:planned-visit-changed'));
       onSubmitted(response.data, selfie.fotoBase64);
     } catch (err) {
       setFormError(

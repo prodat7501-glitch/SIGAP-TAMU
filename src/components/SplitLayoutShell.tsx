@@ -111,10 +111,12 @@ export function SplitLayoutShell({
       try {
         const res = await fetchPublicStatus();
         const ringkasan = res.data?.ringkasan_hari_ini;
-        const count =
+        const waitingPlans =
           typeof ringkasan?.rencana_menunggu === 'number'
             ? ringkasan.rencana_menunggu
             : ringkasan?.rencana_hari_ini || 0;
+        const waitingGuests = Number(ringkasan?.menunggu_konfirmasi || 0);
+        const count = waitingPlans + waitingGuests;
         cachedPendingPlansCount = count;
         cachedPendingPlansAt = Date.now();
         if (!cancelled) setAutoPendingPlans(count);
@@ -219,7 +221,7 @@ export function SplitLayoutShell({
                     onClick={handleNavClick}
                     title={
                       isPanelAlert
-                        ? `Ada ${effectivePendingPlans} rencana kunjungan baru yang menunggu konfirmasi`
+                        ? `Ada ${effectivePendingPlans} rencana kunjungan / daftar hadir yang menunggu konfirmasi`
                         : undefined
                     }
                     className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all border ${
@@ -262,7 +264,7 @@ export function SplitLayoutShell({
                 mobileMenuOpen
                   ? 'Tutup menu'
                   : hasPendingPlans
-                    ? `Buka menu lainnya — ${effectivePendingPlans} rencana kunjungan baru`
+                    ? `Buka menu lainnya — ${effectivePendingPlans} rencana kunjungan / daftar hadir menunggu konfirmasi`
                     : 'Buka menu lainnya'
               }
             >

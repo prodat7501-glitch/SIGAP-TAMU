@@ -399,6 +399,7 @@ function DaftarHadirContent() {
 
       setSubmittedTicket(response.data);
       setSubmittedPhoto(selfie.fotoBase64);
+      window.dispatchEvent(new CustomEvent('sigap:planned-visit-changed'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(

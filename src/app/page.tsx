@@ -179,10 +179,14 @@ export default function DashboardHomePage() {
   const dashboardPresentCount = dashboardOfficials.filter(
     (o) => o.status_kehadiran === 'ADA_DI_KANTOR'
   ).length;
-  const pendingPlansCount =
+  const waitingPlansCount =
     typeof data?.ringkasan_hari_ini?.rencana_menunggu === 'number'
       ? data.ringkasan_hari_ini.rencana_menunggu
       : data?.ringkasan_hari_ini?.rencana_hari_ini || 0;
+  const waitingGuestsCount = Number(
+    data?.ringkasan_hari_ini?.menunggu_konfirmasi || 0
+  );
+  const pendingPlansCount = waitingPlansCount + waitingGuestsCount;
 
   const stats: PublicDashboardStats = data?.statistik_publik || {
     ...FALLBACK_STATS,
