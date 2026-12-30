@@ -3667,14 +3667,21 @@ function buildTodaySummaryText_(user) {
   ].join('\n');
 }
 
-function resolveGeminiModel_(apiKey, preferredModel) {
-  var cacheKey = 'GEMINI_RESOLVED_MODEL_V1';
-  try {
-    var cached = CacheService.getScriptCache().get(cacheKey);
-    if (cached) return cached;
-  } catch (e) {
-    // Abaikan cache error
+function getGeminiCandidateModels_(apiKey, preferredModel) {
+  var ordered = [];
+  var seen = {};
+  function addUnique(name) {
+    var clean = String(name || '').replace(/^models\//, '').trim();
+    if (clean && !seen[clean] && clean !== 'auto-flash') {
+      seen[clean] = true;
+      ordered.push(clean);
+    }
   }
+
+  try {
+    var workingCached = CacheService.getScriptCache().get('GEMINI_WORKING_MODEL_V2');
+    if (workingCached) addUnique(workingCached);
+  } catch (e) {}
 
   try {
     var listRes = UrlFetchApp.fetch(
@@ -3688,36 +3695,54 @@ function resolveGeminiModel_(apiKey, preferredModel) {
     if (listRes.getResponseCode() < 400) {
       var listBody = JSON.parse(listRes.getContentText() || '{}');
       var models = listBody.models || [];
-      var flashCandidates = [];
+      var stableLite = [];
+      var stableFlash = [];
+      var fallbackFlash = [];
+
       for (var i = 0; i < models.length; i++) {
         var m = models[i];
         var methods = m.supportedGenerationMethods || [];
-        var supportsGen = methods.indexOf('generateContent') !== -1;
+        if (methods.indexOf('generateContent') === -1) continue;
         var rawName = String(m.name || '').replace(/^models\//, '');
-        if (!supportsGen || !rawName) continue;
-        if (rawName.indexOf('flash') !== -1 && rawName.indexOf('image') === -1 && rawName.indexOf('tts') === -1 && rawName.indexOf('audio') === -1 && rawName.indexOf('thinking') === -1 && rawName.indexOf('exp') === -1) {
-          flashCandidates.push(rawName);
+        if (!rawName || rawName.indexOf('flash') === -1) continue;
+        if (
+          rawName.indexOf('image') !== -1 ||
+          rawName.indexOf('tts') !== -1 ||
+          rawName.indexOf('audio') !== -1 ||
+          rawName.indexOf('thinking') !== -1 ||
+          rawName.indexOf('embed') !== -1 ||
+          rawName.indexOf('exp') !== -1 ||
+          rawName.indexOf('vision') !== -1 ||
+          rawName.indexOf('native') !== -1 ||
+          rawName.indexOf('live') !== -1
+        ) {
+          continue;
+        }
+        var isPreview = rawName.indexOf('preview') !== -1 || rawName.indexOf('latest') !== -1;
+        if (!isPreview && rawName.indexOf('lite') !== -1) {
+          stableLite.push(rawName);
+        } else if (!isPreview) {
+          stableFlash.push(rawName);
+        } else {
+          fallbackFlash.push(rawName);
         }
       }
-      if (flashCandidates.length > 0) {
-        // Urutkan agar versi terbaru (mis. 3.8-flash > 3.6-flash > 2.5-flash) dipilih lebih dulu
-        flashCandidates.sort(function (a, b) {
-          return b.localeCompare(a, undefined, { numeric: true });
-        });
-        var chosen = flashCandidates[0];
-        try {
-          CacheService.getScriptCache().put(cacheKey, chosen, 21600);
-        } catch (ce) {
-          // Abaikan
-        }
-        return chosen;
-      }
+
+      stableLite.sort(function (a, b) { return b.localeCompare(a, undefined, { numeric: true }); });
+      stableFlash.sort(function (a, b) { return b.localeCompare(a, undefined, { numeric: true }); });
+      fallbackFlash.sort(function (a, b) { return b.localeCompare(a, undefined, { numeric: true }); });
+
+      // Prioritaskan model flash-lite stabil (kuota gratis jauh lebih lega), lalu flash stabil, lalu fallback
+      for (var a = 0; a < stableLite.length; a++) addUnique(stableLite[a]);
+      for (var b = 0; b < stableFlash.length; b++) addUnique(stableFlash[b]);
+      for (var c = 0; c < fallbackFlash.length; c++) addUnique(fallbackFlash[c]);
     }
   } catch (err) {
     Logger.log('List Gemini models gagal: ' + formatErrorMessage_(err));
   }
 
-  return (preferredModel && preferredModel !== 'auto-flash') ? preferredModel : 'gemini-3.8-flash';
+  addUnique(preferredModel);
+  return ordered.slice(0, 5);
 }
 
 function callGeminiAssistant_(question, user) {
@@ -3752,7 +3777,7 @@ function callGeminiAssistant_(question, user) {
     var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
     var allPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
     var scopedGuests = [];
-    for (var gi = allGuests.length - 1; gi >= 0 && scopedGuests.length < 15; gi--) {
+    for (var gi = allGuests.length - 1; gi >= 0 && scopedGuests.length < 10; gi--) {
       if (canUserAccessTarget_(user, allGuests[gi].tujuan_pejabat, officials)) {
         scopedGuests.push({
           kode: allGuests[gi].kode_tiket,
@@ -3767,7 +3792,7 @@ function callGeminiAssistant_(question, user) {
       }
     }
     var scopedPlans = [];
-    for (var pi = allPlans.length - 1; pi >= 0 && scopedPlans.length < 15; pi--) {
+    for (var pi = allPlans.length - 1; pi >= 0 && scopedPlans.length < 10; pi--) {
       if (canUserAccessTarget_(user, allPlans[pi].tujuan_pejabat, officials)) {
         scopedPlans.push({
           kode: allPlans[pi].kode_rencana,
@@ -3795,65 +3820,109 @@ function callGeminiAssistant_(question, user) {
     'Hindari tag HTML selain tidak ada (gunakan teks polos rapi dengan tanda hubung/poin).'
   ].join(' ');
 
-  var activeModel = resolveGeminiModel_(cfg.geminiApiKey, cfg.geminiModel);
-  var endpoint =
-    'https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(activeModel) +
-    ':generateContent';
+  var candidates = getGeminiCandidateModels_(cfg.geminiApiKey, cfg.geminiModel);
+  if (candidates.length === 0) {
+    throw new Error('Tidak ditemukan model Gemini yang aktif pada API Key ini.');
+  }
 
-  var res = UrlFetchApp.fetch(endpoint, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { 'x-goog-api-key': cfg.geminiApiKey },
-    payload: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text:
-                'DATA KONTEKS:\n' +
-                JSON.stringify(contextObj) +
-                '\n\nPERTANYAAN PENGGUNA:\n' +
-                String(question || '').slice(0, 600)
-            }
-          ]
-        }
-      ],
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 450
+  var reqPayload = JSON.stringify({
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text:
+              'DATA KONTEKS:\n' +
+              JSON.stringify(contextObj) +
+              '\n\nPERTANYAAN PENGGUNA:\n' +
+              String(question || '').slice(0, 600)
+          }
+        ]
       }
-    }),
-    muteHttpExceptions: true
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 380
+    }
   });
 
-  var code = res.getResponseCode();
-  var rawResp = res.getContentText() || '{}';
-  var body = JSON.parse(rawResp);
-  if (code === 404) {
-    try { CacheService.getScriptCache().remove('GEMINI_RESOLVED_MODEL_V1'); } catch (ce) {}
-  }
-  if (code >= 400 || !body.candidates || !body.candidates[0] || !body.candidates[0].content) {
-    Logger.log('Gemini API error [' + activeModel + '] (' + code + '): ' + rawResp.slice(0, 350));
+  var lastCode = 0;
+  var lastErrMsg = '';
+  var triedModels = [];
+
+  for (var ci = 0; ci < candidates.length; ci++) {
+    var modelName = candidates[ci];
+    triedModels.push(modelName);
+    var endpoint =
+      'https://generativelanguage.googleapis.com/v1beta/models/' +
+      encodeURIComponent(modelName) +
+      ':generateContent';
+
+    var res = UrlFetchApp.fetch(endpoint, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': cfg.geminiApiKey },
+      payload: reqPayload,
+      muteHttpExceptions: true
+    });
+
+    var code = res.getResponseCode();
+    var rawResp = res.getContentText() || '{}';
+    var body = {};
+    try {
+      body = JSON.parse(rawResp);
+    } catch (pe) {}
+
+    if (code < 400 && body.candidates && body.candidates[0] && body.candidates[0].content) {
+      try {
+        CacheService.getScriptCache().put('GEMINI_WORKING_MODEL_V2', modelName, 21600);
+      } catch (ce) {}
+      var parts = body.candidates[0].content.parts || [];
+      var out = [];
+      for (var k = 0; k < parts.length; k++) {
+        if (parts[k].text) out.push(String(parts[k].text));
+      }
+      return out.join('\n').trim();
+    }
+
+    lastCode = code;
+    lastErrMsg = (body.error && body.error.message) ? String(body.error.message).slice(0, 180) : '';
+    Logger.log('Gemini API error [' + modelName + '] (' + code + '): ' + rawResp.slice(0, 350));
+
     if (code === 401 || code === 403) {
       throw new Error('Gemini API Key ditolak atau tidak memiliki izin. Periksa kembali key di Panel Internal.');
     }
-    if (code === 429) {
-      throw new Error('Kuota Gemini API sedang penuh/habis. Silakan coba beberapa saat lagi atau gunakan tombol menu di bawah.');
+
+    // Jika 429 (kuota model habis) atau 404 (model pensiun), langsung pindah ke model cadangan berikutnya
+    if (code === 429 || code === 404) {
+      try { CacheService.getScriptCache().remove('GEMINI_WORKING_MODEL_V2'); } catch (ce2) {}
+      continue;
     }
-    if (code === 404) {
-      throw new Error('Model AI "' + activeModel + '" tidak tersedia pada API Key ini. Silakan kirim ulang pesan agar sistem memilih model terbaru secara otomatis.');
+
+    break;
+  }
+
+  if (lastCode === 429) {
+    var hasZeroLimit = lastErrMsg.toLowerCase().indexOf('limit: 0') !== -1;
+    if (hasZeroLimit) {
+      throw new Error(
+        'API Key Google AI Studio ini memiliki kuota gratis 0 (limit: 0) pada model yang dicoba (' +
+          triedModels.join(', ') +
+          '). Biasanya perlu membuat key baru di proyek AI Studio dengan akses Free Tier aktif atau mengaktifkan Billing. Sementara itu gunakan 4 tombol menu di bawah.'
+      );
     }
-    throw new Error('Asisten AI sedang sibuk (HTTP ' + code + '). Silakan coba lagi sebentar atau gunakan tombol menu di bawah.');
+    throw new Error(
+      'Kuota gratis Gemini sedang penuh pada model (' +
+        triedModels.join(', ') +
+        '). Mohon tunggu 1 menit lalu coba lagi, atau gunakan 4 tombol menu di bawah.'
+    );
   }
-  var parts = body.candidates[0].content.parts || [];
-  var out = [];
-  for (var k = 0; k < parts.length; k++) {
-    if (parts[k].text) out.push(String(parts[k].text));
-  }
-  return out.join('\n').trim();
+  throw new Error(
+    'Asisten AI belum dapat menjawab (HTTP ' +
+      lastCode +
+      '). Silakan gunakan 4 tombol menu di bawah.'
+  );
 }
 
 function verifyTelegramBotToken_(token) {
@@ -4717,6 +4786,20 @@ function handleTelegramWebhook_(payload) {
         };
       }
     }
+  }
+
+  // Balas instan sapaan ringan tanpa menghabiskan kuota Gemini API
+  var lowerText = text.toLowerCase().replace(/[!.,?]+$/g, '').trim();
+  if (/^(halo|hai|hi|hello|p|tes|test|assalamu\s*'?alaikum|selamat\s+(pagi|siang|sore|malam)|pagi|siang|sore|malam|terima\s*kasih|makasih)$/.test(lowerText)) {
+    var greetReply = chatUser
+      ? (lowerText.indexOf('terima') !== -1 || lowerText === 'makasih'
+          ? 'Sama-sama, <b>' + escapeTelegramHtml_(chatUser.nama_petugas) + '</b>. Silakan gunakan tombol di bawah bila butuh bantuan lainnya.'
+          : 'Halo <b>' + escapeTelegramHtml_(chatUser.nama_petugas) + '</b>! Ada yang bisa saya bantu hari ini?\nGunakan 4 tombol menu di bawah atau langsung tanyakan informasi tamu/pejabat.')
+      : 'Halo! Ketik <b>/start</b> untuk melihat Chat ID Telegram Anda dan menautkannya ke Super Admin SIGAP TAMU.';
+    return {
+      ok: true,
+      replied: sendTelegramReply_(cfg.token, chatId, greetReply, chatUser ? getMainReplyKeyboardMarkup_() : null)
+    };
   }
 
   // Tanya-jawab bahasa alami dengan Asisten AI (Gemini API)
