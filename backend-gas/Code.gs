@@ -3741,8 +3741,13 @@ function tryLocalSmartAnswer_(rawText, user, appUrl) {
   var lower = text.toLowerCase().replace(/\s+/g, ' ');
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
 
-  // 1. Sapaan / terima kasih / bantuan
+  // 1. Sapaan / terima kasih / permintaan maaf / bantuan
   var greetClean = lower.replace(/[!.,?]+$/g, '').trim();
+  if (/^(oh\s+)?(maaf|mohon\s+maaf|sorry|maaf\s+ya|maaf\s+deh|eh\s+maaf)(\s+(ya|kak|pak|bu|min|bot))?$/.test(greetClean)) {
+    return user
+      ? 'Tidak apa-apa, santai saja. Silakan beri tahu bila ada yang ingin dicek terkait layanan atau kunjungan di KPU Kabupaten Gorontalo.'
+      : 'Tidak apa-apa, santai saja. Silakan ketik <b>/menu</b> atau tanyakan informasi layanan KPU Kabupaten Gorontalo kapan saja.';
+  }
   if (/^(halo|hai|hi|hello|p|tes|test|assalamu\s*'?alaikum|selamat\s+(pagi|siang|sore|malam)|pagi|siang|sore|malam|terima\s*kasih|makasih|ok|oke|siap)$/.test(greetClean)) {
     if (!user) {
       return 'Halo! Ketik <b>/start</b> untuk melihat Chat ID Telegram Anda. Anda juga dapat menanyakan <i>jam layanan</i>, <i>alamat kantor</i>, atau <i>status kehadiran pimpinan</i>.';
@@ -4241,8 +4246,9 @@ function callGeminiAssistant_(question, user) {
     'Gunakan format tanggal DD-MM-YYYY.',
     'HANYA jawab berdasarkan DATA KONTEKS JSON berikut. Jangan mengarang data.',
     'Anda bersifat baca-saja: bila pengguna meminta mengubah status, menyetujui jadwal, atau menjadwalkan ulang, arahkan mereka untuk mengetik /menu atau menekan tombol aksi langsung.',
+    'Jangan mengawali jawaban dengan kata "Halo" apabila pengguna tidak sedang menyapa (misalnya saat meminta maaf, berterima kasih, atau melanjutkan percakapan).',
     'Jangan pernah menampilkan NIK, nomor WhatsApp mentah, PIN, atau data pejabat lain di luar konteks yang diberikan.',
-    'Hindari tag HTML selain tidak ada (gunakan teks polos rapi dengan tanda hubung/poin).'
+    'Tulis teks polos rapi dengan tanda hubung/poin. DILARANG memakai format Markdown seperti **tebal** atau tag HTML.'
   ].join(' ');
 
   var candidates = getGeminiCandidateModels_(cfg.geminiApiKey, cfg.geminiModel);
@@ -4308,7 +4314,7 @@ function callGeminiAssistant_(question, user) {
       for (var k = 0; k < parts.length; k++) {
         if (parts[k].text) out.push(String(parts[k].text));
       }
-      return out.join('\n').trim();
+      return out.join('\n').replace(/\*\*/g, '').trim();
     }
 
     lastCode = code;
