@@ -85,6 +85,7 @@ export function AdminSettingsTab({
   const [editId, setEditId] = useState('');
   const [namaPejabat, setNamaPejabat] = useState('');
   const [nipPejabat, setNipPejabat] = useState('');
+  const [noWaPejabat, setNoWaPejabat] = useState('');
   const [jabatan, setJabatan] = useState('');
   const [fungsiTupoksi, setFungsiTupoksi] = useState('');
   const [urlFotoPejabat, setUrlFotoPejabat] = useState('');
@@ -114,6 +115,7 @@ export function AdminSettingsTab({
   const [tgTokenInput, setTgTokenInput] = useState('');
   const [tgDefaultChatInput, setTgDefaultChatInput] = useState('');
   const [tgAppUrlInput, setTgAppUrlInput] = useState('https://sigap-tamu.vercel.app');
+  const [tgAiKeyInput, setTgAiKeyInput] = useState('');
   const [tgTestChatInput, setTgTestChatInput] = useState('');
   const [savingTg, setSavingTg] = useState(false);
   const [testingTg, setTestingTg] = useState(false);
@@ -188,6 +190,7 @@ export function AdminSettingsTab({
     setEditId('');
     setNamaPejabat('');
     setNipPejabat('');
+    setNoWaPejabat('');
     setJabatan('');
     setFungsiTupoksi('');
     setUrlFotoPejabat('');
@@ -203,6 +206,7 @@ export function AdminSettingsTab({
     setEditId(off.id_pejabat);
     setNamaPejabat(off.nama_pejabat || '');
     setNipPejabat(off.nip_pejabat || '');
+    setNoWaPejabat(off.no_whatsapp_pejabat || '');
     setJabatan(off.jabatan || '');
     setFungsiTupoksi(off.fungsi_tupoksi || '');
     setUrlFotoPejabat(off.url_foto_pejabat || '');
@@ -250,6 +254,7 @@ export function AdminSettingsTab({
         id_pejabat: editId || undefined,
         nama_pejabat: namaPejabat.trim(),
         nip_pejabat: nipPejabat.trim(),
+        no_whatsapp_pejabat: noWaPejabat.trim(),
         jabatan: jabatan.trim(),
         fungsi_tupoksi: fungsiTupoksi.trim(),
         foto_base64: fotoBase64 || undefined,
@@ -386,12 +391,14 @@ export function AdminSettingsTab({
         bot_token: tgTokenInput.trim() || undefined,
         default_chat_id: tgDefaultChatInput.trim(),
         app_url: tgAppUrlInput.trim(),
+        gemini_api_key: tgAiKeyInput.trim() || undefined,
       });
       setTgConfig(res.data);
       setTgTokenInput('');
+      setTgAiKeyInput('');
       setTgMsg(
         res.data.configured
-          ? `Bot Telegram aktif${res.data.bot_username ? ` (@${res.data.bot_username})` : ''}. Pengaturan berhasil disimpan.`
+          ? `Pengaturan Bot Telegram${res.data.bot_username ? ` (@${res.data.bot_username})` : ''} tersimpan.${res.data.ai_configured ? ' Asisten AI aktif.' : ''}`
           : 'Pengaturan Telegram tersimpan. Isi Token Bot dari @BotFather untuk mengaktifkan pengiriman.'
       );
     } catch (err) {
@@ -534,6 +541,11 @@ export function AdminSettingsTab({
                     {off.nip_pejabat && (
                       <span className="text-[11px] text-[#78716C]">
                         NIP. {off.nip_pejabat}
+                      </span>
+                    )}
+                    {off.no_whatsapp_pejabat && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
+                        WA: {off.no_whatsapp_pejabat}
                       </span>
                     )}
                     <span
@@ -703,6 +715,26 @@ export function AdminSettingsTab({
                   placeholder="Contoh: Ketua KPU / Divisi Perencanaan, Data dan Informasi / Kasubbag Umum & Logistik"
                   className="sigap-input text-xs"
                 />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#292524]">
+                  No. WhatsApp Pejabat / Bagian{' '}
+                  <span className="text-[#78716C] font-normal">
+                    (Khusus Internal — Tidak Tampil di Publik)
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  value={noWaPejabat}
+                  onChange={(e) => setNoWaPejabat(e.target.value)}
+                  placeholder="Contoh: 081244556677 atau 6281244556677"
+                  className="sigap-input text-xs"
+                />
+                <p className="text-[11px] text-[#78716C]">
+                  Digunakan oleh tombol <strong>Kabari WA Pimpinan / Sekr.</strong> di
+                  akun Front Office &amp; Super Admin untuk menyampaikan ada tamu.
+                </p>
               </div>
 
               <div className="space-y-1">
@@ -1116,8 +1148,23 @@ export function AdminSettingsTab({
                 >
                   <span>
                     {tgConfig.webhook_active
-                      ? 'Balasan /start: Aktif'
-                      : 'Balasan /start: Belum Aktif'}
+                      ? 'Interaktif & /start: Aktif'
+                      : 'Interaktif & /start: Belum Aktif'}
+                  </span>
+                </span>
+              )}
+              {tgConfig?.configured && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                    tgConfig.ai_configured
+                      ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                      : 'bg-[#FAF9F6] text-[#78716C] border-[#E7E5E4]'
+                  }`}
+                >
+                  <span>
+                    {tgConfig.ai_configured
+                      ? `Asisten AI: Aktif`
+                      : 'Asisten AI: Belum Diatur'}
                   </span>
                 </span>
               )}
@@ -1131,18 +1178,22 @@ export function AdminSettingsTab({
             <ol className="list-decimal pl-4 space-y-0.5">
               <li>
                 Buka Telegram, cari <strong>@BotFather</strong>, kirim perintah{' '}
-                <code>/newbot</code>, lalu salin <strong>Token Bot</strong> yang diberikan.
+                <code>/newbot</code>, lalu salin <strong>Token Bot</strong>.
               </li>
               <li>
-                Tempel Token Bot di bawah ini, pastikan <strong>URL Aplikasi Publik</strong>{' '}
-                sesuai alamat Vercel Anda, lalu klik{' '}
-                <strong>Simpan Pengaturan Telegram</strong>.
+                Tempel Token Bot &amp; pastikan <strong>URL Aplikasi Publik</strong> sesuai
+                alamat Vercel Anda, lalu klik <strong>Simpan Pengaturan Telegram</strong>.
               </li>
               <li>
-                Klik <strong>Aktifkan Balasan /start</strong> agar setiap pimpinan cukup
-                menekan <strong>Start</strong> di bot SIGAP TAMU dan langsung mendapat
-                balasan angka <strong>Chat ID</strong> mereka (tanpa perlu buka{' '}
-                <code>@userinfobot</code>).
+                Klik <strong>Aktifkan Balasan /start</strong> agar pimpinan dapat memakai{' '}
+                <strong>menu interaktif <code>/menu</code></strong>, tombol{' '}
+                <strong>Setujui / Jadwalkan Ulang / Ubah Status</strong> langsung dari
+                Telegram, serta balasan Chat ID otomatis.
+              </li>
+              <li>
+                <em>(Opsional)</em> Isi <strong>Gemini API Key</strong> gratis dari{' '}
+                <code>aistudio.google.com/apikey</code> agar bot juga bisa diajak
+                tanya-jawab bahasa alami (bersifat baca-saja &amp; sesuai hak akses akun).
               </li>
             </ol>
           </div>
@@ -1193,6 +1244,50 @@ export function AdminSettingsTab({
                   value={tgAppUrlInput}
                   onChange={(e) => setTgAppUrlInput(e.target.value)}
                   placeholder="https://sigap-tamu.vercel.app"
+                  className="sigap-input text-xs"
+                />
+              </div>
+
+              <div className="sm:col-span-2 space-y-1 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-[11px] font-semibold text-[#292524]">
+                    Gemini API Key — Asisten Tanya-Jawab AI{' '}
+                    <span className="text-[#78716C] font-normal">(Opsional, gratis dari Google AI Studio)</span>
+                  </label>
+                  {tgConfig?.ai_configured && (
+                    <button
+                      type="button"
+                      disabled={savingTg}
+                      onClick={() => {
+                        setSavingTg(true);
+                        setTgMsg(null);
+                        setTgErr(null);
+                        void saveTelegramConfig({ token, clear_ai_key: true })
+                          .then((res) => {
+                            setTgConfig(res.data);
+                            setTgAiKeyInput('');
+                            setTgMsg('Gemini API Key telah dilepas.');
+                          })
+                          .catch((err) => {
+                            setTgErr(err instanceof Error ? err.message : 'Gagal melepas key AI.');
+                          })
+                          .finally(() => setSavingTg(false));
+                      }}
+                      className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+                    >
+                      Lepas Key AI
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  value={tgAiKeyInput}
+                  onChange={(e) => setTgAiKeyInput(e.target.value)}
+                  placeholder={
+                    tgConfig?.ai_configured
+                      ? `Key AI tersimpan (${tgConfig.ai_model || 'gemini-2.5-flash'}) — biarkan kosong jika tidak diganti`
+                      : 'Tempel Gemini API Key di sini (disimpan aman di Script Properties GAS)'
+                  }
                   className="sigap-input text-xs"
                 />
               </div>

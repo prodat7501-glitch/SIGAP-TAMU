@@ -42,6 +42,7 @@ export interface OfficialRecord {
   url_foto_pejabat?: string;
   drive_foto_pejabat_id?: string;
   tampil_dashboard?: boolean;
+  no_whatsapp_pejabat?: string;
 }
 
 export interface PublicDashboardStats {
@@ -230,6 +231,8 @@ export interface TelegramConfigStatus {
   linked_users_count: number;
   webhook_active?: boolean;
   webhook_url?: string;
+  ai_configured?: boolean;
+  ai_model?: string;
 }
 
 export interface LoginResponse {

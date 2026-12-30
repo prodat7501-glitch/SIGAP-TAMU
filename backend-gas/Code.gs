@@ -59,7 +59,8 @@ var HEADERS = {
     'fungsi_tupoksi',
     'url_foto_pejabat',
     'drive_foto_pejabat_id',
-    'tampil_dashboard'
+    'tampil_dashboard',
+    'no_whatsapp_pejabat'
   ],
   DATA_TAMU: [
     'kode_tiket',
@@ -177,7 +178,7 @@ function setupAwal() {
   var dbReport = initDatabase();
   var driveReport = testDriveAccess_();
   try {
-    CacheService.getScriptCache().put('SIGAP_DB_READY_V3', '1', 21600);
+    CacheService.getScriptCache().put('SIGAP_DB_READY_V4', '1', 21600);
   } catch (e) {
     // Abaikan jika CacheService tidak tersedia
   }
@@ -196,11 +197,11 @@ function setupAwal() {
 function ensureDatabaseReady_() {
   try {
     var cache = CacheService.getScriptCache();
-    if (cache.get('SIGAP_DB_READY_V3') === '1') {
+    if (cache.get('SIGAP_DB_READY_V4') === '1') {
       return;
     }
     initDatabase();
-    cache.put('SIGAP_DB_READY_V3', '1', 21600);
+    cache.put('SIGAP_DB_READY_V4', '1', 21600);
   } catch (e) {
     initDatabase();
   }
@@ -231,7 +232,8 @@ function initDatabase() {
         'Memimpin kebijakan kelembagaan, koordinasi strategis, dan audiensi pimpinan.',
         '',
         '',
-        true
+        true,
+        ''
       ],
       [
         'SEK-01',
@@ -245,7 +247,8 @@ function initDatabase() {
         'Mengelola administrasi kesekretariatan, protokol, disposisi surat, dan koordinasi antar bagian.',
         '',
         '',
-        true
+        true,
+        ''
       ],
       [
         'BID-01',
@@ -259,7 +262,8 @@ function initDatabase() {
         'Menangani urusan rumah tangga kantor, tata usaha, logistik, keuangan, dan kepegawaian.',
         '',
         '',
-        true
+        true,
+        ''
       ],
       [
         'BID-02',
@@ -273,7 +277,8 @@ function initDatabase() {
         'Melayani konsultasi teknis, permintaan data, PPID, dan informasi publik kepada masyarakat.',
         '',
         '',
-        true
+        true,
+        ''
       ]
     ]);
   }
@@ -621,6 +626,8 @@ function handleGetPublicStatus_(payload) {
   for (var i = 0; i < officials.length; i++) {
     var tampil = isOfficialVisibleOnDashboard_(officials[i].tampil_dashboard);
     officials[i].tampil_dashboard = tampil;
+    // Privasi (UU PDP): nomor WhatsApp pejabat hanya tersedia di Panel Internal terautentikasi
+    delete officials[i].no_whatsapp_pejabat;
 
     if (String(officials[i].id_pejabat).toUpperCase() === 'PIM-01') {
       pimpinanUtama = officials[i];
@@ -2276,6 +2283,8 @@ function handleManageOfficial_(payload, currentUser) {
   var hapusFoto = payload.hapus_foto === true;
   var hasTampilParam = payload.tampil_dashboard !== undefined;
   var tampilDashboardInput = isOfficialVisibleOnDashboard_(payload.tampil_dashboard);
+  var hasWaParam = payload.no_whatsapp_pejabat !== undefined;
+  var noWaPejabatInput = hasWaParam ? normalizeWhatsApp_(payload.no_whatsapp_pejabat) : '';
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(CONFIG.SHEETS.STATUS_PIMPINAN);
@@ -2322,6 +2331,8 @@ function handleManageOfficial_(payload, currentUser) {
         var prevDriveId = String(data[r][10] || '');
         var prevTampil = isOfficialVisibleOnDashboard_(data[r][11]);
         var finalTampil = hasTampilParam ? tampilDashboardInput : prevTampil;
+        var prevWaPejabat = String(data[r][12] || '').replace(/^'+/, '').trim();
+        var finalWaPejabat = hasWaParam ? noWaPejabatInput : prevWaPejabat;
 
         var finalStatus = payload.status_kehadiran ? statusKehadiran : prevStatus;
         var finalKet = payload.keterangan_publik !== undefined && payload.keterangan_publik !== '' ? keteranganPublik : prevKet;
@@ -2340,7 +2351,7 @@ function handleManageOfficial_(payload, currentUser) {
               ? ''
               : prevDriveId;
 
-        sheet.getRange(r + 1, 1, 1, 12).setValues([[
+        sheet.getRange(r + 1, 1, 1, 13).setValues([[
           idPejabat,
           sanitizeSheetCell_(namaPejabat),
           sanitizeSheetCell_(jabatan),
@@ -2352,7 +2363,8 @@ function handleManageOfficial_(payload, currentUser) {
           sanitizeSheetCell_(fungsiTupoksi),
           finalUrlFoto,
           finalDriveId,
-          finalTampil
+          finalTampil,
+          finalWaPejabat ? "'" + finalWaPejabat : ''
         ]]);
         SpreadsheetApp.flush();
         return {
@@ -2367,7 +2379,8 @@ function handleManageOfficial_(payload, currentUser) {
           fungsi_tupoksi: fungsiTupoksi,
           url_foto_pejabat: finalUrlFoto,
           drive_foto_pejabat_id: finalDriveId,
-          tampil_dashboard: finalTampil
+          tampil_dashboard: finalTampil,
+          no_whatsapp_pejabat: finalWaPejabat
         };
       }
     }
@@ -2376,6 +2389,7 @@ function handleManageOfficial_(payload, currentUser) {
   var finalNewUrl = uploadedPhoto ? uploadedPhoto.url : urlFotoManual;
   var finalNewDriveId = uploadedPhoto ? uploadedPhoto.fileId : '';
   var finalNewTampil = hasTampilParam ? tampilDashboardInput : true;
+  var finalNewWaPejabat = hasWaParam ? noWaPejabatInput : '';
 
   sheet.appendRow([
     targetId,
@@ -2389,7 +2403,8 @@ function handleManageOfficial_(payload, currentUser) {
     sanitizeSheetCell_(fungsiTupoksi),
     finalNewUrl,
     finalNewDriveId,
-    finalNewTampil
+    finalNewTampil,
+    finalNewWaPejabat ? "'" + finalNewWaPejabat : ''
   ]);
   SpreadsheetApp.flush();
 
@@ -2405,7 +2420,8 @@ function handleManageOfficial_(payload, currentUser) {
     fungsi_tupoksi: fungsiTupoksi,
     url_foto_pejabat: finalNewUrl,
     drive_foto_pejabat_id: finalNewDriveId,
-    tampil_dashboard: finalNewTampil
+    tampil_dashboard: finalNewTampil,
+    no_whatsapp_pejabat: finalNewWaPejabat
   };
 }
 
@@ -3254,6 +3270,8 @@ function getTelegramBotConfig_() {
   var botUsername = String(props.getProperty('TELEGRAM_BOT_USERNAME') || '').trim();
   var webhookUrl = String(props.getProperty('TELEGRAM_WEBHOOK_URL') || '').trim();
   var webhookSecret = String(props.getProperty('TELEGRAM_WEBHOOK_SECRET') || '').trim();
+  var geminiApiKey = String(props.getProperty('GEMINI_API_KEY') || '').trim();
+  var geminiModel = String(props.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
   appUrl = appUrl.replace(/\/+$/, '');
   if (!/^https:\/\//i.test(appUrl)) {
     appUrl = 'https://sigap-tamu.vercel.app';
@@ -3264,7 +3282,9 @@ function getTelegramBotConfig_() {
     appUrl: appUrl,
     botUsername: botUsername,
     webhookUrl: webhookUrl,
-    webhookSecret: webhookSecret
+    webhookSecret: webhookSecret,
+    geminiApiKey: geminiApiKey,
+    geminiModel: geminiModel
   };
 }
 
@@ -3296,19 +3316,23 @@ function deleteTelegramWebhook_(token) {
   }
 }
 
-function sendTelegramReply_(token, chatId, htmlText) {
+function sendTelegramReply_(token, chatId, htmlText, replyMarkup) {
   if (!token || !chatId) return false;
+  var bodyPayload = {
+    chat_id: chatId,
+    text: htmlText,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true
+  };
+  if (replyMarkup) {
+    bodyPayload.reply_markup = replyMarkup;
+  }
   var res = UrlFetchApp.fetch(
     'https://api.telegram.org/bot' + encodeURIComponent(token) + '/sendMessage',
     {
       method: 'post',
       contentType: 'application/json',
-      payload: JSON.stringify({
-        chat_id: chatId,
-        text: htmlText,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true
-      }),
+      payload: JSON.stringify(bodyPayload),
       muteHttpExceptions: true
     }
   );
@@ -3319,6 +3343,439 @@ function sendTelegramReply_(token, chatId, htmlText) {
     return false;
   }
   return true;
+}
+
+function answerTelegramCallback_(token, callbackQueryId, text, showAlert) {
+  if (!token || !callbackQueryId) return;
+  try {
+    UrlFetchApp.fetch(
+      'https://api.telegram.org/bot' + encodeURIComponent(token) + '/answerCallbackQuery',
+      {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({
+          callback_query_id: callbackQueryId,
+          text: String(text || '').slice(0, 190),
+          show_alert: showAlert === true
+        }),
+        muteHttpExceptions: true
+      }
+    );
+  } catch (e) {
+    Logger.log('Telegram answerCallbackQuery error: ' + formatErrorMessage_(e));
+  }
+}
+
+function editTelegramMessageMarkup_(token, chatId, messageId, replyMarkup) {
+  if (!token || !chatId || !messageId) return;
+  try {
+    UrlFetchApp.fetch(
+      'https://api.telegram.org/bot' + encodeURIComponent(token) + '/editMessageReplyMarkup',
+      {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({
+          chat_id: chatId,
+          message_id: messageId,
+          reply_markup: replyMarkup || { inline_keyboard: [] }
+        }),
+        muteHttpExceptions: true
+      }
+    );
+  } catch (e) {
+    Logger.log('Telegram editMessageReplyMarkup error: ' + formatErrorMessage_(e));
+  }
+}
+
+function editTelegramMessageText_(token, chatId, messageId, htmlText, replyMarkup) {
+  if (!token || !chatId || !messageId) return false;
+  try {
+    var payload = {
+      chat_id: chatId,
+      message_id: messageId,
+      text: htmlText,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true
+    };
+    if (replyMarkup) {
+      payload.reply_markup = replyMarkup;
+    }
+    var res = UrlFetchApp.fetch(
+      'https://api.telegram.org/bot' + encodeURIComponent(token) + '/editMessageText',
+      {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      }
+    );
+    var body = JSON.parse(res.getContentText() || '{}');
+    return Boolean(body.ok);
+  } catch (e) {
+    Logger.log('Telegram editMessageText error: ' + formatErrorMessage_(e));
+    return false;
+  }
+}
+
+function setTelegramBotCommands_(token) {
+  if (!token) return;
+  try {
+    UrlFetchApp.fetch(
+      'https://api.telegram.org/bot' + encodeURIComponent(token) + '/setMyCommands',
+      {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({
+          commands: [
+            { command: 'menu', description: 'Menu interaktif SIGAP TAMU' },
+            { command: 'antrean', description: 'Cek antrean & jadwal aktif saya' },
+            { command: 'status', description: 'Ubah status kehadiran saya' },
+            { command: 'ringkasan', description: 'Ringkasan kunjungan hari ini' },
+            { command: 'id', description: 'Lihat Chat ID Telegram' },
+            { command: 'batal', description: 'Batalkan input tertunda' }
+          ]
+        }),
+        muteHttpExceptions: true
+      }
+    );
+  } catch (e) {
+    Logger.log('Telegram setMyCommands error: ' + formatErrorMessage_(e));
+  }
+}
+
+function findActiveUserByTelegramChatId_(chatId) {
+  var clean = cleanTelegramChatId_(chatId);
+  if (!clean || clean.charAt(0) === '-') return null;
+  var users = getCachedUsersInternal_();
+  for (var i = 0; i < users.length; i++) {
+    if (users[i].status_aktif && cleanTelegramChatId_(users[i].telegram_chat_id) === clean) {
+      return users[i];
+    }
+  }
+  return null;
+}
+
+function getMainMenuMarkup_() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '📋 Antrean & Jadwal', callback_data: 'menu:queue' },
+        { text: '🟢 Ubah Status Saya', callback_data: 'menu:status' }
+      ],
+      [
+        { text: '📊 Ringkasan Hari Ini', callback_data: 'menu:summary' },
+        { text: '🤖 Tanya Asisten AI', callback_data: 'menu:ai' }
+      ]
+    ]
+  };
+}
+
+function formatPresenceLabelId_(status) {
+  var s = String(status || '').toUpperCase();
+  if (s === 'ADA_DI_KANTOR') return 'Ada';
+  if (s === 'SEDANG_RAPAT') return 'Sedang Rapat';
+  if (s === 'DINAS_LUAR') return 'Dinas Luar';
+  if (s === 'TIDAK_DI_TEMPAT') return 'Tidak di Tempat';
+  return s || '—';
+}
+
+function buildStatusPickerPayload_(user) {
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var manageable = [];
+  for (var i = 0; i < officials.length; i++) {
+    if (canUserManageOfficial_(user, officials[i])) {
+      manageable.push(officials[i]);
+    }
+  }
+  if (manageable.length === 0) {
+    return {
+      text: 'Akun Anda belum tertaut ke pejabat tertentu di Panel Internal. Hubungi Super Admin.',
+      markup: { inline_keyboard: [[{ text: '⬅ Kembali ke Menu', callback_data: 'menu:home' }]] }
+    };
+  }
+
+  var rows = [];
+  if (manageable.length === 1) {
+    var off = manageable[0];
+    var textSingle = [
+      '<b>UBAH STATUS KEHADIRAN</b>',
+      'Pejabat: <b>' + escapeTelegramHtml_(off.nama_pejabat) + '</b>',
+      'Status saat ini: <b>' + escapeTelegramHtml_(formatPresenceLabelId_(off.status_kehadiran)) + '</b>',
+      '',
+      'Pilih status kehadiran baru Anda:'
+    ].join('\n');
+    rows = [
+      [
+        { text: '🟢 Ada', callback_data: 'set_st:' + off.id_pejabat + ':ADA_DI_KANTOR' },
+        { text: '🟡 Rapat', callback_data: 'set_st:' + off.id_pejabat + ':SEDANG_RAPAT' }
+      ],
+      [
+        { text: '🔴 Dinas Luar', callback_data: 'set_st:' + off.id_pejabat + ':DINAS_LUAR' },
+        { text: '⚪ Tidak di Tempat', callback_data: 'set_st:' + off.id_pejabat + ':TIDAK_DI_TEMPAT' }
+      ],
+      [{ text: '⬅ Kembali ke Menu', callback_data: 'menu:home' }]
+    ];
+    return { text: textSingle, markup: { inline_keyboard: rows } };
+  }
+
+  var lines = ['<b>PILIH PEJABAT UNTUK DIUBAH STATUSNYA</b>', ''];
+  var limit = Math.min(manageable.length, 8);
+  for (var m = 0; m < limit; m++) {
+    var item = manageable[m];
+    lines.push('• <b>' + escapeTelegramHtml_(item.nama_pejabat) + '</b> — ' + escapeTelegramHtml_(formatPresenceLabelId_(item.status_kehadiran)));
+    rows.push([{ text: '✏️ ' + String(item.nama_pejabat).slice(0, 32), callback_data: 'pick_st:' + item.id_pejabat }]);
+  }
+  rows.push([{ text: '⬅ Kembali ke Menu', callback_data: 'menu:home' }]);
+  return { text: lines.join('\n'), markup: { inline_keyboard: rows } };
+}
+
+function buildQueueSummaryPayload_(user, appUrl) {
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var allPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+
+  var pendingPlans = [];
+  for (var p = 0; p < allPlans.length; p++) {
+    var stPlan = String(allPlans[p].status_rencana || 'TERJADWAL').toUpperCase();
+    if (stPlan === 'TERJADWAL' && canUserAccessTarget_(user, allPlans[p].tujuan_pejabat, officials)) {
+      pendingPlans.push(allPlans[p]);
+    }
+  }
+  var activeGuests = [];
+  for (var g = 0; g < allGuests.length; g++) {
+    var stG = String(allGuests[g].status_kunjungan || '').toUpperCase();
+    if ((stG === 'MENUNGGU_KONFIRMASI' || stG === 'DISETUJUI_MASUK' || stG === 'DIALIHKAN') &&
+        canUserAccessTarget_(user, allGuests[g].tujuan_pejabat, officials)) {
+      activeGuests.push(allGuests[g]);
+    }
+  }
+
+  var lines = ['<b>ANTREAN &amp; RENCANA AKTIF ANDA</b>'];
+  var kbRows = [];
+  var canApprove = normalizeRole_(user.role) !== 'RESEPSIONIS';
+
+  if (pendingPlans.length === 0 && activeGuests.length === 0) {
+    lines.push('', 'Tidak ada rencana kunjungan maupun tamu aktif di lobi saat ini.');
+  } else {
+    if (pendingPlans.length > 0) {
+      lines.push('', '<b>📅 Rencana Menunggu Konfirmasi (' + pendingPlans.length + '):</b>');
+      var maxP = Math.min(pendingPlans.length, 4);
+      for (var pi = 0; pi < maxP; pi++) {
+        var pl = pendingPlans[pi];
+        lines.push(
+          (pi + 1) + '. <b>' + escapeTelegramHtml_(pl.nama_tamu) + '</b> (' + escapeTelegramHtml_(formatDateDdMmYyyy_(pl.tanggal_rencana)) + ' ' + escapeTelegramHtml_(pl.jam_rencana) + ' WITA) — <code>' + escapeTelegramHtml_(pl.kode_rencana) + '</code>'
+        );
+        if (canApprove) {
+          kbRows.push([
+            { text: '✅ Setujui ' + String(pl.nama_tamu).slice(0, 14), callback_data: 'plan_approve:' + pl.kode_rencana },
+            { text: '🕒 Jadwal Ulang', callback_data: 'plan_resched:' + pl.kode_rencana }
+          ]);
+        }
+      }
+    }
+    if (activeGuests.length > 0) {
+      lines.push('', '<b>🏢 Tamu Aktif di Lobi (' + activeGuests.length + '):</b>');
+      var maxG = Math.min(activeGuests.length, 4);
+      for (var gi = 0; gi < maxG; gi++) {
+        var gu = activeGuests[gi];
+        var gStatus = String(gu.status_kunjungan || '').toUpperCase();
+        lines.push(
+          (gi + 1) + '. <b>' + escapeTelegramHtml_(gu.nama_tamu) + '</b> (' + escapeTelegramHtml_(gu.asal_instansi) + ') — <code>' + escapeTelegramHtml_(gu.kode_tiket) + '</code>'
+        );
+        if (gStatus === 'DISETUJUI_MASUK') {
+          kbRows.push([
+            { text: '🚪 Selesai ' + String(gu.nama_tamu).slice(0, 16), callback_data: 'guest_out:' + gu.kode_tiket }
+          ]);
+        } else {
+          kbRows.push([
+            { text: '✅ Masuk ' + String(gu.nama_tamu).slice(0, 14), callback_data: 'guest_in:' + gu.kode_tiket },
+            { text: '🚪 Selesai', callback_data: 'guest_out:' + gu.kode_tiket }
+          ]);
+        }
+      }
+    }
+  }
+
+  kbRows.push([
+    { text: '🔄 Muat Ulang', callback_data: 'menu:queue' },
+    { text: '⬅ Menu Utama', callback_data: 'menu:home' }
+  ]);
+  if (appUrl && /^https:\/\//i.test(appUrl)) {
+    kbRows.push([{ text: 'Buka Panel Internal', url: appUrl + '/panel' }]);
+  }
+  return { text: lines.join('\n'), markup: { inline_keyboard: kbRows } };
+}
+
+function buildTodaySummaryText_(user) {
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var allPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+  var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+  var todayKey = formatDatePart_(new Date(), 'yyyy-MM-dd');
+
+  var totalToday = 0;
+  var waitingToday = 0;
+  var insideToday = 0;
+  var doneToday = 0;
+  var pendingPlans = 0;
+  var approvedPlans = 0;
+
+  for (var i = 0; i < allGuests.length; i++) {
+    var g = allGuests[i];
+    if (!canUserAccessTarget_(user, g.tujuan_pejabat, officials)) continue;
+    if (!g.waktu_masuk) continue;
+    var dObj = new Date(g.waktu_masuk);
+    if (isNaN(dObj.getTime())) continue;
+    if (formatDatePart_(dObj, 'yyyy-MM-dd') === todayKey) {
+      totalToday++;
+      var gst = String(g.status_kunjungan || '').toUpperCase();
+      if (gst === 'MENUNGGU_KONFIRMASI' || gst === 'DIALIHKAN') waitingToday++;
+      else if (gst === 'DISETUJUI_MASUK') insideToday++;
+      else if (gst === 'SELESAI') doneToday++;
+    }
+  }
+
+  for (var p = 0; p < allPlans.length; p++) {
+    var pl = allPlans[p];
+    if (!canUserAccessTarget_(user, pl.tujuan_pejabat, officials)) continue;
+    var pst = String(pl.status_rencana || 'TERJADWAL').toUpperCase();
+    if (pst === 'TERJADWAL') pendingPlans++;
+    else if (pst === 'DISETUJUI') approvedPlans++;
+  }
+
+  return [
+    '<b>RINGKASAN KUNJUNGAN HARI INI</b>',
+    'Tanggal: <b>' + formatDatePart_(new Date(), 'dd-MM-yyyy') + '</b>',
+    'Akun: ' + escapeTelegramHtml_(user.nama_petugas) + ' (' + escapeTelegramHtml_(formatRoleLabel_(user.role)) + ')',
+    '',
+    '• Total tamu hari ini: <b>' + totalToday + '</b>',
+    '• Menunggu di lobi: <b>' + waitingToday + '</b>',
+    '• Sedang bertamu: <b>' + insideToday + '</b>',
+    '• Selesai (Check-Out): <b>' + doneToday + '</b>',
+    '• Rencana menunggu konfirmasi: <b>' + pendingPlans + '</b>',
+    '• Rencana disetujui (belum hadir): <b>' + approvedPlans + '</b>'
+  ].join('\n');
+}
+
+function callGeminiAssistant_(question, user) {
+  var cfg = getTelegramBotConfig_();
+  if (!cfg.geminiApiKey) {
+    return null;
+  }
+
+  var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+  var publicOfficials = [];
+  for (var i = 0; i < officials.length; i++) {
+    publicOfficials.push({
+      id: officials[i].id_pejabat,
+      nama: officials[i].nama_pejabat,
+      jabatan: officials[i].jabatan,
+      status: formatPresenceLabelId_(officials[i].status_kehadiran),
+      keterangan: String(officials[i].keterangan_publik || '').slice(0, 140),
+      tupoksi: String(officials[i].fungsi_tupoksi || '').slice(0, 200)
+    });
+  }
+
+  var contextObj = {
+    instansi: 'KPU Kabupaten Gorontalo',
+    alamat: 'Jl. Katili Dulanimo Kel. Kayumerah Kec. Limboto',
+    jam_layanan: 'Senin - Jumat, 08:00 - 16:00 WITA',
+    waktu_sekarang_wita: formatDatePart_(new Date(), 'dd-MM-yyyy HH:mm') + ' WITA',
+    pengguna: user ? { nama: user.nama_petugas, peran: formatRoleLabel_(user.role) } : { peran: 'Tamu / Belum Tertaut' },
+    kehadiran_pejabat: publicOfficials
+  };
+
+  if (user) {
+    var allGuests = readSheetObjects_(CONFIG.SHEETS.DATA_TAMU);
+    var allPlans = readSheetObjects_(CONFIG.SHEETS.RENCANA_KUNJUNGAN);
+    var scopedGuests = [];
+    for (var gi = allGuests.length - 1; gi >= 0 && scopedGuests.length < 15; gi--) {
+      if (canUserAccessTarget_(user, allGuests[gi].tujuan_pejabat, officials)) {
+        scopedGuests.push({
+          kode: allGuests[gi].kode_tiket,
+          nama: allGuests[gi].nama_tamu,
+          instansi: allGuests[gi].asal_instansi,
+          tujuan: allGuests[gi].tujuan_pejabat,
+          maksud: allGuests[gi].kategori_keperluan,
+          topik: String(allGuests[gi].maksud_tujuan || '').slice(0, 120),
+          status: allGuests[gi].status_kunjungan,
+          waktu: formatDateDdMmYyyy_(allGuests[gi].waktu_masuk)
+        });
+      }
+    }
+    var scopedPlans = [];
+    for (var pi = allPlans.length - 1; pi >= 0 && scopedPlans.length < 15; pi--) {
+      if (canUserAccessTarget_(user, allPlans[pi].tujuan_pejabat, officials)) {
+        scopedPlans.push({
+          kode: allPlans[pi].kode_rencana,
+          nama: allPlans[pi].nama_tamu,
+          instansi: allPlans[pi].asal_instansi,
+          tujuan: allPlans[pi].tujuan_pejabat,
+          tanggal: formatDateDdMmYyyy_(allPlans[pi].tanggal_rencana),
+          jam: allPlans[pi].jam_rencana,
+          maksud: allPlans[pi].kategori_keperluan,
+          status: allPlans[pi].status_rencana
+        });
+      }
+    }
+    contextObj.data_tamu_terbaru = scopedGuests;
+    contextObj.rencana_kunjungan_terbaru = scopedPlans;
+  }
+
+  var systemPrompt = [
+    'Anda adalah asisten informasi resmi SIGAP TAMU — KPU Kabupaten Gorontalo.',
+    'Jawab dalam Bahasa Indonesia yang sopan, ringkas, jelas, dan profesional.',
+    'Gunakan format tanggal DD-MM-YYYY.',
+    'HANYA jawab berdasarkan DATA KONTEKS JSON berikut. Jangan mengarang data.',
+    'Anda bersifat baca-saja: bila pengguna meminta mengubah status, menyetujui jadwal, atau menjadwalkan ulang, arahkan mereka untuk mengetik /menu atau menekan tombol aksi langsung.',
+    'Jangan pernah menampilkan NIK, nomor WhatsApp mentah, PIN, atau data pejabat lain di luar konteks yang diberikan.',
+    'Hindari tag HTML selain tidak ada (gunakan teks polos rapi dengan tanda hubung/poin).'
+  ].join(' ');
+
+  var endpoint =
+    'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(cfg.geminiModel) +
+    ':generateContent';
+
+  var res = UrlFetchApp.fetch(endpoint, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-goog-api-key': cfg.geminiApiKey },
+    payload: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text:
+                'DATA KONTEKS:\n' +
+                JSON.stringify(contextObj) +
+                '\n\nPERTANYAAN PENGGUNA:\n' +
+                String(question || '').slice(0, 600)
+            }
+          ]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 450
+      }
+    }),
+    muteHttpExceptions: true
+  });
+
+  var code = res.getResponseCode();
+  var body = JSON.parse(res.getContentText() || '{}');
+  if (code >= 400 || !body.candidates || !body.candidates[0] || !body.candidates[0].content) {
+    Logger.log('Gemini API error (' + code + '): ' + res.getContentText().slice(0, 300));
+    throw new Error('Asisten AI sedang sibuk. Silakan coba lagi sebentar atau gunakan /menu.');
+  }
+  var parts = body.candidates[0].content.parts || [];
+  var out = [];
+  for (var k = 0; k < parts.length; k++) {
+    if (parts[k].text) out.push(String(parts[k].text));
+  }
+  return out.join('\n').trim();
 }
 
 function verifyTelegramBotToken_(token) {
@@ -3333,7 +3790,7 @@ function verifyTelegramBotToken_(token) {
   return String(json.result.username || '');
 }
 
-function sendTelegramMessage_(token, chatId, htmlText, panelUrl) {
+function sendTelegramMessage_(token, chatId, htmlText, panelUrl, customReplyMarkup) {
   if (!token || !chatId) return false;
   var payload = {
     chat_id: chatId,
@@ -3341,7 +3798,9 @@ function sendTelegramMessage_(token, chatId, htmlText, panelUrl) {
     parse_mode: 'HTML',
     disable_web_page_preview: true
   };
-  if (panelUrl && /^https:\/\//i.test(panelUrl)) {
+  if (customReplyMarkup) {
+    payload.reply_markup = customReplyMarkup;
+  } else if (panelUrl && /^https:\/\//i.test(panelUrl)) {
     payload.reply_markup = {
       inline_keyboard: [[{ text: 'Buka Panel Internal', url: panelUrl }]]
     };
@@ -3364,30 +3823,36 @@ function sendTelegramMessage_(token, chatId, htmlText, panelUrl) {
   return true;
 }
 
-function collectTelegramRecipients_(tujuanPejabat, defaultChatId) {
+function collectTelegramRecipientsDetailed_(tujuanPejabat, defaultChatId) {
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
   var users = getCachedUsersInternal_();
   var chatMap = {};
   var recipients = [];
 
-  function pushUnique(cid) {
-    var clean = cleanTelegramChatId_(cid);
-    if (clean && !chatMap[clean]) {
-      chatMap[clean] = true;
-      recipients.push(clean);
-    }
-  }
-
   for (var i = 0; i < users.length; i++) {
     var u = users[i];
     if (!u.status_aktif || !u.telegram_chat_id) continue;
     if (canUserAccessTarget_(u, tujuanPejabat, officials)) {
-      pushUnique(u.telegram_chat_id);
+      var clean = cleanTelegramChatId_(u.telegram_chat_id);
+      if (clean && !chatMap[clean]) {
+        chatMap[clean] = true;
+        recipients.push({
+          chatId: clean,
+          role: normalizeRole_(u.role),
+          isPrivate: clean.charAt(0) !== '-'
+        });
+      }
     }
   }
 
-  if (defaultChatId) {
-    pushUnique(defaultChatId);
+  var cleanDef = cleanTelegramChatId_(defaultChatId);
+  if (cleanDef && !chatMap[cleanDef]) {
+    chatMap[cleanDef] = true;
+    recipients.push({
+      chatId: cleanDef,
+      role: 'GROUP',
+      isPrivate: cleanDef.charAt(0) !== '-'
+    });
   }
   return recipients;
 }
@@ -3395,7 +3860,7 @@ function collectTelegramRecipients_(tujuanPejabat, defaultChatId) {
 function sendTelegramPlannedVisitNotification_(plan) {
   var cfg = getTelegramBotConfig_();
   if (!cfg.token) return;
-  var recipients = collectTelegramRecipients_(plan.tujuan_pejabat, cfg.defaultChatId);
+  var recipients = collectTelegramRecipientsDetailed_(plan.tujuan_pejabat, cfg.defaultChatId);
   if (recipients.length === 0) return;
 
   var text = [
@@ -3408,19 +3873,32 @@ function sendTelegramPlannedVisitNotification_(plan) {
     'Maksud: ' + escapeTelegramHtml_(plan.kategori_keperluan),
     'Topik: ' + escapeTelegramHtml_(plan.maksud_tujuan),
     '',
-    'Silakan tinjau, setujui, atau jadwalkan ulang melalui Panel Internal.'
+    'Gunakan tombol aksi di bawah atau buka Panel Internal.'
   ].join('\n');
 
   var panelUrl = cfg.appUrl + '/panel';
   for (var r = 0; r < recipients.length; r++) {
-    sendTelegramMessage_(cfg.token, recipients[r], text, panelUrl);
+    var rec = recipients[r];
+    var markup = { inline_keyboard: [[{ text: 'Buka Panel Internal', url: panelUrl }]] };
+    if (rec.isPrivate && rec.role !== 'RESEPSIONIS' && rec.role !== 'GROUP') {
+      markup = {
+        inline_keyboard: [
+          [
+            { text: '✅ Setujui Jadwal', callback_data: 'plan_approve:' + plan.kode_rencana },
+            { text: '🕒 Jadwalkan Ulang', callback_data: 'plan_resched:' + plan.kode_rencana }
+          ],
+          [{ text: 'Buka Panel Internal', url: panelUrl }]
+        ]
+      };
+    }
+    sendTelegramMessage_(cfg.token, rec.chatId, text, panelUrl, markup);
   }
 }
 
 function sendTelegramCheckInNotification_(guest) {
   var cfg = getTelegramBotConfig_();
   if (!cfg.token) return;
-  var recipients = collectTelegramRecipients_(guest.tujuan_pejabat, cfg.defaultChatId);
+  var recipients = collectTelegramRecipientsDetailed_(guest.tujuan_pejabat, cfg.defaultChatId);
   if (recipients.length === 0) return;
 
   var scorePct = Math.round(Number(guest.skor_deteksi_wajah || 0) * 100);
@@ -3434,12 +3912,28 @@ function sendTelegramCheckInNotification_(guest) {
     'Topik: ' + escapeTelegramHtml_(guest.maksud_tujuan),
     'Swafoto: Terverifikasi (' + scorePct + '%)',
     '',
-    'Mohon arahan disposisi melalui Panel Internal.'
+    'Gunakan tombol disposisi di bawah atau buka Panel Internal.'
   ].join('\n');
 
   var panelUrl = cfg.appUrl + '/panel';
   for (var r = 0; r < recipients.length; r++) {
-    sendTelegramMessage_(cfg.token, recipients[r], text, panelUrl);
+    var rec = recipients[r];
+    var markup = { inline_keyboard: [[{ text: 'Buka Panel Internal', url: panelUrl }]] };
+    if (rec.isPrivate && rec.role !== 'GROUP') {
+      markup = {
+        inline_keyboard: [
+          [
+            { text: '✅ Silakan Masuk', callback_data: 'guest_in:' + guest.kode_tiket },
+            { text: '🚪 Selesai', callback_data: 'guest_out:' + guest.kode_tiket }
+          ],
+          [
+            { text: '🕒 Jadwalkan Ulang', callback_data: 'guest_resched:' + guest.kode_tiket },
+            { text: 'Buka Panel Internal', url: panelUrl }
+          ]
+        ]
+      };
+    }
+    sendTelegramMessage_(cfg.token, rec.chatId, text, panelUrl, markup);
   }
 }
 
@@ -3459,7 +3953,9 @@ function handleGetTelegramConfig_() {
     app_url: cfg.appUrl,
     linked_users_count: linkedCount,
     webhook_active: Boolean(cfg.token && cfg.webhookUrl && cfg.webhookSecret),
-    webhook_url: cfg.webhookUrl || ''
+    webhook_url: cfg.webhookUrl || '',
+    ai_configured: Boolean(cfg.geminiApiKey),
+    ai_model: cfg.geminiModel
   };
 }
 
@@ -3470,6 +3966,8 @@ function handleSaveTelegramConfig_(payload) {
   var clearToken = payload.clear_token === true;
   var rawDefaultChat = payload.default_chat_id;
   var rawAppUrl = String(payload.app_url || '').trim().replace(/\/+$/, '');
+  var newAiKey = String(payload.gemini_api_key || '').trim();
+  var clearAiKey = payload.clear_ai_key === true;
 
   if (clearToken) {
     deleteTelegramWebhook_(oldToken);
@@ -3487,6 +3985,15 @@ function handleSaveTelegramConfig_(payload) {
     if (oldToken && oldToken !== newToken) {
       props.deleteProperty('TELEGRAM_WEBHOOK_URL');
     }
+  }
+
+  if (clearAiKey) {
+    props.deleteProperty('GEMINI_API_KEY');
+  } else if (newAiKey) {
+    if (newAiKey.length < 20 || /\s/.test(newAiKey)) {
+      throw new Error('Format Gemini API Key tidak valid. Salin lengkap dari Google AI Studio (tanpa spasi).');
+    }
+    props.setProperty('GEMINI_API_KEY', newAiKey);
   }
 
   if (rawDefaultChat !== undefined) {
@@ -3573,7 +4080,7 @@ function handleSetupTelegramWebhook_(payload) {
       payload: JSON.stringify({
         url: webhookUrl,
         secret_token: webhookSecret,
-        allowed_updates: ['message', 'my_chat_member'],
+        allowed_updates: ['message', 'callback_query', 'my_chat_member'],
         drop_pending_updates: true
       }),
       muteHttpExceptions: true
@@ -3587,6 +4094,7 @@ function handleSetupTelegramWebhook_(payload) {
     );
   }
 
+  setTelegramBotCommands_(cfg.token);
   props.setProperty('TELEGRAM_WEBHOOK_URL', webhookUrl);
   return handleGetTelegramConfig_();
 }
@@ -3653,20 +4161,279 @@ function handleTelegramWebhook_(payload) {
     return { ok: true, replied: false };
   }
 
-  // 2. Pesan perintah /start, /id, /chatid
+  // 2. Interaksi tombol aksi inline (callback_query) — khusus chat pribadi akun internal aktif
+  if (update.callback_query) {
+    var cb = update.callback_query;
+    var cbId = cb.id;
+    var cbData = String(cb.data || '').trim();
+    var cbMsg = cb.message || {};
+    var cbChat = cbMsg.chat || {};
+    var cbChatId = cleanTelegramChatId_(cbChat.id);
+    var cbChatType = String(cbChat.type || '');
+    var cbMsgId = cbMsg.message_id;
+
+    if (!cbChatId || cbChatType !== 'private') {
+      answerTelegramCallback_(cfg.token, cbId, 'Aksi ini hanya tersedia di obrolan pribadi bot.', true);
+      return { ok: true, replied: false };
+    }
+
+    var cbUser = findActiveUserByTelegramChatId_(cbChatId);
+    if (!cbUser) {
+      answerTelegramCallback_(cfg.token, cbId, 'Akun Telegram Anda belum ditautkan oleh Super Admin.', true);
+      return { ok: true, replied: false };
+    }
+
+    var stateCache = CacheService.getScriptCache();
+    var stateKey = 'TG_STATE_' + cbChatId;
+
+    if (cbData === 'cancel_state') {
+      stateCache.remove(stateKey);
+      answerTelegramCallback_(cfg.token, cbId, 'Dibatalkan.', false);
+      editTelegramMessageText_(cfg.token, cbChatId, cbMsgId, 'Input dibatalkan. Ketik /menu untuk membuka menu utama.', getMainMenuMarkup_());
+      return { ok: true, replied: true };
+    }
+
+    if (cbData === 'menu:home') {
+      stateCache.remove(stateKey);
+      answerTelegramCallback_(cfg.token, cbId, '', false);
+      editTelegramMessageText_(
+        cfg.token,
+        cbChatId,
+        cbMsgId,
+        '<b>MENU INTERAKTIF — SIGAP TAMU</b>\nHalo <b>' + escapeTelegramHtml_(cbUser.nama_petugas) + '</b> (' + escapeTelegramHtml_(formatRoleLabel_(cbUser.role)) + ')\n\nPilih layanan di bawah, atau ketik pertanyaan langsung untuk Asisten AI:',
+        getMainMenuMarkup_()
+      );
+      return { ok: true, replied: true };
+    }
+
+    if (cbData === 'menu:status') {
+      answerTelegramCallback_(cfg.token, cbId, '', false);
+      var stPayload = buildStatusPickerPayload_(cbUser);
+      editTelegramMessageText_(cfg.token, cbChatId, cbMsgId, stPayload.text, stPayload.markup);
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('pick_st:') === 0) {
+      var pickId = cbData.slice(8).trim().toUpperCase();
+      var allOff = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+      var picked = null;
+      for (var po = 0; po < allOff.length; po++) {
+        if (String(allOff[po].id_pejabat || '').toUpperCase() === pickId) {
+          picked = allOff[po];
+          break;
+        }
+      }
+      if (!picked || !canUserManageOfficial_(cbUser, picked)) {
+        answerTelegramCallback_(cfg.token, cbId, 'Tidak berwenang mengubah pejabat ini.', true);
+        return { ok: true, replied: false };
+      }
+      answerTelegramCallback_(cfg.token, cbId, '', false);
+      editTelegramMessageText_(
+        cfg.token,
+        cbChatId,
+        cbMsgId,
+        '<b>UBAH STATUS KEHADIRAN</b>\nPejabat: <b>' + escapeTelegramHtml_(picked.nama_pejabat) + '</b>\nSaat ini: <b>' + escapeTelegramHtml_(formatPresenceLabelId_(picked.status_kehadiran)) + '</b>\n\nPilih status baru:',
+        {
+          inline_keyboard: [
+            [
+              { text: '🟢 Ada', callback_data: 'set_st:' + picked.id_pejabat + ':ADA_DI_KANTOR' },
+              { text: '🟡 Rapat', callback_data: 'set_st:' + picked.id_pejabat + ':SEDANG_RAPAT' }
+            ],
+            [
+              { text: '🔴 Dinas Luar', callback_data: 'set_st:' + picked.id_pejabat + ':DINAS_LUAR' },
+              { text: '⚪ Tidak di Tempat', callback_data: 'set_st:' + picked.id_pejabat + ':TIDAK_DI_TEMPAT' }
+            ],
+            [{ text: '⬅ Kembali', callback_data: 'menu:status' }]
+          ]
+        }
+      );
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('set_st:') === 0) {
+      var stParts = cbData.split(':');
+      var targetOffId = stParts[1] || '';
+      var newSt = stParts[2] || '';
+      try {
+        var updOff = handleUpdateLeaderStatus_({ id_pejabat: targetOffId, status_kehadiran: newSt }, cbUser);
+        var labelSt = formatPresenceLabelId_(updOff.status_kehadiran);
+        answerTelegramCallback_(cfg.token, cbId, 'Status diperbarui: ' + labelSt, false);
+        editTelegramMessageText_(
+          cfg.token,
+          cbChatId,
+          cbMsgId,
+          '✅ <b>Status Kehadiran Diperbarui</b>\nPejabat: <b>' + escapeTelegramHtml_(updOff.nama_pejabat) + '</b>\nStatus baru: <b>' + escapeTelegramHtml_(labelSt) + '</b>\n<i>Langsung tampil real-time di Dashboard publik.</i>',
+          {
+            inline_keyboard: [
+              [{ text: '🟢 Ubah Lagi', callback_data: 'menu:status' }, { text: '⬅ Menu Utama', callback_data: 'menu:home' }]
+            ]
+          }
+        );
+      } catch (stErr) {
+        answerTelegramCallback_(cfg.token, cbId, formatErrorMessage_(stErr), true);
+      }
+      return { ok: true, replied: true };
+    }
+
+    if (cbData === 'menu:queue') {
+      answerTelegramCallback_(cfg.token, cbId, '', false);
+      var qPayload = buildQueueSummaryPayload_(cbUser, cfg.appUrl);
+      editTelegramMessageText_(cfg.token, cbChatId, cbMsgId, qPayload.text, qPayload.markup);
+      return { ok: true, replied: true };
+    }
+
+    if (cbData === 'menu:summary') {
+      answerTelegramCallback_(cfg.token, cbId, '', false);
+      editTelegramMessageText_(
+        cfg.token,
+        cbChatId,
+        cbMsgId,
+        buildTodaySummaryText_(cbUser),
+        {
+          inline_keyboard: [
+            [{ text: '🔄 Muat Ulang', callback_data: 'menu:summary' }, { text: '⬅ Menu Utama', callback_data: 'menu:home' }]
+          ]
+        }
+      );
+      return { ok: true, replied: true };
+    }
+
+    if (cbData === 'menu:ai') {
+      answerTelegramCallback_(cfg.token, cbId, '', false);
+      var aiHint = cfg.geminiApiKey
+        ? '🤖 <b>Asisten AI Aktif!</b>\n\nSilakan langsung ketik pertanyaan Anda di obrolan ini, misalnya:\n• <i>"Siapa saja tamu saya yang belum dikonfirmasi?"</i>\n• <i>"Apakah Pak Kadir sedang ada di kantor?"</i>\n• <i>"Apa tupoksi Divisi Teknis?"</i>\n• <i>"Ringkas jadwal kunjungan minggu ini."</i>'
+        : 'ℹ️ <b>Asisten AI Belum Diaktifkan</b>\n\nSuper Admin dapat menambahkan <b>Gemini API Key</b> (gratis dari Google AI Studio) di <b>Panel Internal → Pejabat &amp; Akun → Notifikasi Bot Telegram</b> untuk mengaktifkan tanya-jawab bahasa alami.';
+      editTelegramMessageText_(cfg.token, cbChatId, cbMsgId, aiHint, {
+        inline_keyboard: [[{ text: '⬅ Kembali ke Menu', callback_data: 'menu:home' }]]
+      });
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('plan_approve:') === 0) {
+      var approveCode = cbData.slice(13).trim().toUpperCase();
+      try {
+        handleUpdatePlannedVisitStatus_(
+          {
+            kode_rencana: approveCode,
+            status_rencana: 'DISETUJUI',
+            catatan_petugas: 'Jadwal kunjungan disetujui via Telegram. Silakan hadir sesuai waktu yang dijadwalkan.'
+          },
+          cbUser
+        );
+        answerTelegramCallback_(cfg.token, cbId, 'Jadwal ' + approveCode + ' disetujui & terkunci.', false);
+        editTelegramMessageMarkup_(cfg.token, cbChatId, cbMsgId, {
+          inline_keyboard: [
+            [{ text: '🔒 Keputusan terkunci: Jadwal Disetujui', callback_data: 'noop' }],
+            [{ text: 'Buka Panel Internal', url: cfg.appUrl + '/panel' }]
+          ]
+        });
+        sendTelegramReply_(
+          cfg.token,
+          cbChatId,
+          '✅ <b>Rencana ' + escapeTelegramHtml_(approveCode) + ' berhasil disetujui.</b>\nKeputusan telah dikunci dan tercatat atas nama ' + escapeTelegramHtml_(cbUser.nama_petugas) + '.'
+        );
+      } catch (apErr) {
+        answerTelegramCallback_(cfg.token, cbId, formatErrorMessage_(apErr), true);
+      }
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('plan_resched:') === 0) {
+      var reschedCode = cbData.slice(13).trim().toUpperCase();
+      if (normalizeRole_(cbUser.role) === 'RESEPSIONIS') {
+        // Resepsionis tetap boleh menjadwalkan ulang sesuai UI
+      }
+      stateCache.put(stateKey, JSON.stringify({ kind: 'PLAN_RESCHED', code: reschedCode }), 600);
+      answerTelegramCallback_(cfg.token, cbId, 'Ketik alasan penjadwalan ulang.', false);
+      sendTelegramReply_(
+        cfg.token,
+        cbChatId,
+        '🕒 <b>Jadwalkan Ulang Rencana <code>' + escapeTelegramHtml_(reschedCode) + '</code></b>\nSilakan <b>ketik dan kirim alasan serta usulan jadwal pengganti</b> dalam 1 pesan (mis. <i>"Mohon geser ke 05-01-2027 pukul 10:00 WITA karena rapat pleno"</i>).',
+        { inline_keyboard: [[{ text: '❌ Batal', callback_data: 'cancel_state' }]] }
+      );
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('guest_in:') === 0) {
+      var gInCode = cbData.slice(9).trim().toUpperCase();
+      try {
+        handleUpdateGuestDisposition_(
+          {
+            kode_tiket: gInCode,
+            status_kunjungan: 'DISETUJUI_MASUK',
+            catatan_pimpinan: 'Silakan masuk menuju ruang penerimaan tamu.'
+          },
+          cbUser
+        );
+        answerTelegramCallback_(cfg.token, cbId, 'Disposisi Silakan Masuk tersimpan.', false);
+        editTelegramMessageMarkup_(cfg.token, cbChatId, cbMsgId, {
+          inline_keyboard: [
+            [{ text: '🔒 Silakan Masuk', callback_data: 'noop' }, { text: '🚪 Selesai', callback_data: 'guest_out:' + gInCode }],
+            [{ text: 'Buka Panel Internal', url: cfg.appUrl + '/panel' }]
+          ]
+        });
+        sendTelegramReply_(cfg.token, cbChatId, '✅ Tamu <b><code>' + escapeTelegramHtml_(gInCode) + '</code></b> dipersilakan masuk.');
+      } catch (giErr) {
+        answerTelegramCallback_(cfg.token, cbId, formatErrorMessage_(giErr), true);
+      }
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('guest_out:') === 0) {
+      var gOutCode = cbData.slice(10).trim().toUpperCase();
+      try {
+        handleUpdateGuestDisposition_(
+          {
+            kode_tiket: gOutCode,
+            status_kunjungan: 'SELESAI',
+            catatan_pimpinan: 'Kunjungan selesai dicatat via Telegram.'
+          },
+          cbUser
+        );
+        answerTelegramCallback_(cfg.token, cbId, 'Kunjungan ditandai selesai.', false);
+        editTelegramMessageMarkup_(cfg.token, cbChatId, cbMsgId, {
+          inline_keyboard: [
+            [{ text: '🔒 Kunjungan Selesai (Check-Out)', callback_data: 'noop' }],
+            [{ text: 'Buka Panel Internal', url: cfg.appUrl + '/panel' }]
+          ]
+        });
+        sendTelegramReply_(cfg.token, cbChatId, '🚪 Kunjungan <b><code>' + escapeTelegramHtml_(gOutCode) + '</code></b> ditandai selesai (pindah ke Riwayat Tamu).');
+      } catch (goErr) {
+        answerTelegramCallback_(cfg.token, cbId, formatErrorMessage_(goErr), true);
+      }
+      return { ok: true, replied: true };
+    }
+
+    if (cbData.indexOf('guest_resched:') === 0) {
+      var gResCode = cbData.slice(14).trim().toUpperCase();
+      stateCache.put(stateKey, JSON.stringify({ kind: 'GUEST_RESCHED', code: gResCode }), 600);
+      answerTelegramCallback_(cfg.token, cbId, 'Ketik alasan penjadwalan ulang.', false);
+      sendTelegramReply_(
+        cfg.token,
+        cbChatId,
+        '🕒 <b>Jadwalkan Ulang Kunjungan <code>' + escapeTelegramHtml_(gResCode) + '</code></b>\nSilakan <b>ketik alasan &amp; usulan jadwal pengganti</b> dalam 1 pesan.',
+        { inline_keyboard: [[{ text: '❌ Batal', callback_data: 'cancel_state' }]] }
+      );
+      return { ok: true, replied: true };
+    }
+
+    if (cbData === 'noop') {
+      answerTelegramCallback_(cfg.token, cbId, 'Keputusan sudah terkunci.', false);
+      return { ok: true, replied: false };
+    }
+
+    answerTelegramCallback_(cfg.token, cbId, '', false);
+    return { ok: true, replied: false };
+  }
+
+  // 3. Pesan teks / perintah interaktif / tanya-jawab AI
   if (!update.message || !update.message.chat) {
     return { ok: true, replied: false };
   }
 
   var msg = update.message;
   var text = String(msg.text || '').trim();
-  var cmdMatch = text.match(/^\/(start|id|chatid)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i);
-  if (!cmdMatch) {
-    return { ok: true, replied: false };
-  }
-
-  var mentionedBot = cmdMatch[2] ? String(cmdMatch[2]).toLowerCase() : '';
-  if (mentionedBot && cfg.botUsername && mentionedBot !== cfg.botUsername.toLowerCase()) {
+  if (!text) {
     return { ok: true, replied: false };
   }
 
@@ -3677,34 +4444,221 @@ function handleTelegramWebhook_(payload) {
 
   var chatType = String(msg.chat.type || 'private');
   var firstName = (msg.from && msg.from.first_name) ? String(msg.from.first_name).trim() : 'Bapak/Ibu';
+  var isGroup = chatType === 'group' || chatType === 'supergroup';
+  var cmdMatch = text.match(/^\/([a-z]+)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i);
 
-  var replyText;
-  if (chatType === 'group' || chatType === 'supergroup') {
-    replyText = [
-      '<b>INFORMASI CHAT ID GRUP — SIGAP TAMU</b>',
-      'Grup: <b>' + escapeTelegramHtml_(msg.chat.title || 'Grup Internal') + '</b>',
-      '',
-      '<b>Chat ID Grup:</b>',
-      '<code>' + escapeTelegramHtml_(chatId) + '</code>',
-      '<i>(Ketuk angka di atas untuk menyalin)</i>',
-      '',
-      'Masukkan angka tersebut ke kolom <b>Chat ID Grup Internal Cadangan</b> di Panel Internal SIGAP TAMU.'
-    ].join('\n');
-  } else {
-    replyText = [
-      'Halo <b>' + escapeTelegramHtml_(firstName) + '</b>,',
-      'Selamat datang di <b>Bot Notifikasi SIGAP TAMU — KPU Kabupaten Gorontalo</b>.',
-      '',
-      'Izin pengiriman notifikasi ke akun Telegram Anda <b>sudah aktif</b>.',
-      '',
-      '<b>Chat ID Telegram Anda:</b>',
-      '<code>' + escapeTelegramHtml_(chatId) + '</code>',
-      '<i>(Ketuk angka di atas untuk menyalin)</i>',
-      '',
-      'Silakan kirimkan angka <b>Chat ID</b> tersebut kepada <b>Super Admin SIGAP TAMU</b> agar notifikasi rencana kunjungan dan tamu hadir langsung masuk ke akun Anda.'
-    ].join('\n');
+  if (cmdMatch) {
+    var cmdName = cmdMatch[1].toLowerCase();
+    var mentionedBot = cmdMatch[2] ? String(cmdMatch[2]).toLowerCase() : '';
+    if (mentionedBot && cfg.botUsername && mentionedBot !== cfg.botUsername.toLowerCase()) {
+      return { ok: true, replied: false };
+    }
+
+    if (isGroup) {
+      if (cmdName === 'start' || cmdName === 'id' || cmdName === 'chatid') {
+        var grpReply = [
+          '<b>INFORMASI CHAT ID GRUP — SIGAP TAMU</b>',
+          'Grup: <b>' + escapeTelegramHtml_(msg.chat.title || 'Grup Internal') + '</b>',
+          '',
+          '<b>Chat ID Grup:</b>',
+          '<code>' + escapeTelegramHtml_(chatId) + '</code>',
+          '<i>(Ketuk angka di atas untuk menyalin)</i>',
+          '',
+          'Masukkan angka tersebut ke kolom <b>Chat ID Grup Internal Cadangan</b> di Panel Internal SIGAP TAMU.'
+        ].join('\n');
+        return { ok: true, replied: sendTelegramReply_(cfg.token, chatId, grpReply) };
+      }
+      return { ok: true, replied: false };
+    }
+
+    var registeredUser = findActiveUserByTelegramChatId_(chatId);
+    var msgCache = CacheService.getScriptCache();
+
+    if (cmdName === 'batal' || cmdName === 'cancel') {
+      msgCache.remove('TG_STATE_' + chatId);
+      return { ok: true, replied: sendTelegramReply_(cfg.token, chatId, 'Aksi tertunda dibatalkan.', registeredUser ? getMainMenuMarkup_() : null) };
+    }
+
+    if (cmdName === 'id' || cmdName === 'chatid') {
+      return {
+        ok: true,
+        replied: sendTelegramReply_(
+          cfg.token,
+          chatId,
+          '<b>Chat ID Telegram Anda:</b>\n<code>' + escapeTelegramHtml_(chatId) + '</code>\n<i>(Ketuk angka di atas untuk menyalin)</i>'
+        )
+      };
+    }
+
+    if (cmdName === 'start' || cmdName === 'menu') {
+      msgCache.remove('TG_STATE_' + chatId);
+      if (registeredUser) {
+        var welcomeReg = [
+          'Halo <b>' + escapeTelegramHtml_(registeredUser.nama_petugas) + '</b> (' + escapeTelegramHtml_(formatRoleLabel_(registeredUser.role)) + '),',
+          'Selamat datang di <b>Bot Interaktif SIGAP TAMU — KPU Kabupaten Gorontalo</b>.',
+          '',
+          'Chat ID Anda: <code>' + escapeTelegramHtml_(chatId) + '</code> (Sudah tertaut ✅)',
+          '',
+          'Pilih tombol di bawah ini untuk mengelola layanan langsung dari Telegram, atau ketik pertanyaan bebas untuk <b>Asisten AI</b>.'
+        ].join('\n');
+        return { ok: true, replied: sendTelegramReply_(cfg.token, chatId, welcomeReg, getMainMenuMarkup_()) };
+      }
+      var welcomeGuest = [
+        'Halo <b>' + escapeTelegramHtml_(firstName) + '</b>,',
+        'Selamat datang di <b>Bot Notifikasi SIGAP TAMU — KPU Kabupaten Gorontalo</b>.',
+        '',
+        'Izin pengiriman notifikasi ke akun Telegram Anda <b>sudah aktif</b>.',
+        '',
+        '<b>Chat ID Telegram Anda:</b>',
+        '<code>' + escapeTelegramHtml_(chatId) + '</code>',
+        '<i>(Ketuk angka di atas untuk menyalin)</i>',
+        '',
+        'Silakan kirimkan angka <b>Chat ID</b> tersebut kepada <b>Super Admin SIGAP TAMU</b> agar akun internal Anda ditautkan dan menu interaktif aktif.'
+      ].join('\n');
+      return { ok: true, replied: sendTelegramReply_(cfg.token, chatId, welcomeGuest) };
+    }
+
+    if (!registeredUser) {
+      return {
+        ok: true,
+        replied: sendTelegramReply_(
+          cfg.token,
+          chatId,
+          'Akun Telegram Anda (<code>' + escapeTelegramHtml_(chatId) + '</code>) belum ditautkan oleh Super Admin. Kirimkan angka tersebut ke Super Admin untuk mengaktifkan perintah internal.'
+        )
+      };
+    }
+
+    if (cmdName === 'status') {
+      var sPick = buildStatusPickerPayload_(registeredUser);
+      return { ok: true, replied: sendTelegramReply_(cfg.token, chatId, sPick.text, sPick.markup) };
+    }
+    if (cmdName === 'antrean') {
+      var qPick = buildQueueSummaryPayload_(registeredUser, cfg.appUrl);
+      return { ok: true, replied: sendTelegramReply_(cfg.token, chatId, qPick.text, qPick.markup) };
+    }
+    if (cmdName === 'ringkasan') {
+      return {
+        ok: true,
+        replied: sendTelegramReply_(cfg.token, chatId, buildTodaySummaryText_(registeredUser), getMainMenuMarkup_())
+      };
+    }
+
+    return { ok: true, replied: false };
   }
 
-  var sent = sendTelegramReply_(cfg.token, chatId, replyText);
-  return { ok: true, replied: sent };
+  // Pesan bebas (non-perintah) — khusus obrolan pribadi
+  if (isGroup) {
+    return { ok: true, replied: false };
+  }
+
+  var chatUser = findActiveUserByTelegramChatId_(chatId);
+  var pCache = CacheService.getScriptCache();
+  var rawState = pCache.get('TG_STATE_' + chatId);
+
+  if (rawState && chatUser) {
+    pCache.remove('TG_STATE_' + chatId);
+    var parsedState = JSON.parse(rawState);
+    if (parsedState.kind === 'PLAN_RESCHED') {
+      try {
+        handleUpdatePlannedVisitStatus_(
+          {
+            kode_rencana: parsedState.code,
+            status_rencana: 'JADWAL_ULANG',
+            catatan_petugas: cleanText_(text, 320)
+          },
+          chatUser
+        );
+        return {
+          ok: true,
+          replied: sendTelegramReply_(
+            cfg.token,
+            chatId,
+            '✅ Rencana <b><code>' + escapeTelegramHtml_(parsedState.code) + '</code></b> berhasil ditandai <b>Dijadwalkan Ulang</b>.\nCatatan: <i>' + escapeTelegramHtml_(cleanText_(text, 320)) + '</i>',
+            getMainMenuMarkup_()
+          )
+        };
+      } catch (prErr) {
+        return {
+          ok: true,
+          replied: sendTelegramReply_(cfg.token, chatId, '⚠️ ' + escapeTelegramHtml_(formatErrorMessage_(prErr)), getMainMenuMarkup_())
+        };
+      }
+    }
+    if (parsedState.kind === 'GUEST_RESCHED') {
+      try {
+        handleUpdateGuestDisposition_(
+          {
+            kode_tiket: parsedState.code,
+            status_kunjungan: 'DITOLAK_JADWAL_ULANG',
+            catatan_pimpinan: cleanText_(text, 320)
+          },
+          chatUser
+        );
+        return {
+          ok: true,
+          replied: sendTelegramReply_(
+            cfg.token,
+            chatId,
+            '✅ Kunjungan <b><code>' + escapeTelegramHtml_(parsedState.code) + '</code></b> ditandai <b>Dijadwalkan Ulang</b>.\nCatatan: <i>' + escapeTelegramHtml_(cleanText_(text, 320)) + '</i>',
+            getMainMenuMarkup_()
+          )
+        };
+      } catch (grErr) {
+        return {
+          ok: true,
+          replied: sendTelegramReply_(cfg.token, chatId, '⚠️ ' + escapeTelegramHtml_(formatErrorMessage_(grErr)), getMainMenuMarkup_())
+        };
+      }
+    }
+  }
+
+  // Tanya-jawab bahasa alami dengan Asisten AI (Gemini API)
+  if (cfg.geminiApiKey) {
+    try {
+      var aiAnswer = callGeminiAssistant_(text, chatUser);
+      if (aiAnswer) {
+        return {
+          ok: true,
+          replied: sendTelegramReply_(
+            cfg.token,
+            chatId,
+            escapeTelegramHtml_(aiAnswer),
+            chatUser ? getMainMenuMarkup_() : null
+          )
+        };
+      }
+    } catch (aiErr) {
+      return {
+        ok: true,
+        replied: sendTelegramReply_(
+          cfg.token,
+          chatId,
+          '⚠️ ' + escapeTelegramHtml_(formatErrorMessage_(aiErr)),
+          chatUser ? getMainMenuMarkup_() : null
+        )
+      };
+    }
+  }
+
+  if (chatUser) {
+    return {
+      ok: true,
+      replied: sendTelegramReply_(
+        cfg.token,
+        chatId,
+        'Silakan pilih tombol di bawah ini untuk mengelola antrean &amp; status kehadiran. (Untuk obrolan tanya-jawab bebas, Super Admin dapat menambahkan Gemini API Key di Panel Internal.)',
+        getMainMenuMarkup_()
+      )
+    };
+  }
+
+  return {
+    ok: true,
+    replied: sendTelegramReply_(
+      cfg.token,
+      chatId,
+      'Halo! Ketik /start untuk melihat Chat ID Telegram Anda dan tautkan ke Super Admin SIGAP TAMU.'
+    )
+  };
 }

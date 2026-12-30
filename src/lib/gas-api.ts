@@ -227,6 +227,7 @@ export async function manageOfficial(params: {
   foto_base64?: string;
   hapus_foto?: boolean;
   tampil_dashboard?: boolean;
+  no_whatsapp_pejabat?: string;
 }): Promise<GasEnvelope<OfficialRecord | { deleted: string }>> {
   return postGasAction('manageOfficial', params);
 }
@@ -262,6 +263,8 @@ export async function saveTelegramConfig(params: {
   clear_token?: boolean;
   default_chat_id?: string;
   app_url?: string;
+  gemini_api_key?: string;
+  clear_ai_key?: boolean;
 }): Promise<GasEnvelope<TelegramConfigStatus>> {
   return postGasAction<TelegramConfigStatus>('saveTelegramConfig', params);
 }

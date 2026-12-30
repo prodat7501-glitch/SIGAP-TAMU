@@ -26,7 +26,8 @@
   - `src/components/panel/PlannedVisitsList.tsx` — Persetujuan, penjadwalan ulang (dengan pengingat bila tamu pernah di-*reschedule*), dan pengarahan tujuan rencana kunjungan.
   - `src/components/panel/GuestHistoryTab.tsx` & `src/components/panel/GuestHistoryBadge.tsx` + `src/lib/guest-history.ts` — Tab **Riwayat Tamu** (rekap pengunjung unik, filter *Pernah Dijadwalkan Ulang* / *Pernah Diterima* / *Tamu Berulang*) serta komponen peringatan & linimasa riwayat pada kartu antrean/rencana.
   - `src/components/panel/AnalyticsReportTab.tsx` — Rekap analitik internal & ekspor CSV / cetak laporan.
-  - `src/components/panel/AdminSettingsTab.tsx` — Khusus `SUPER_ADMIN`: CRUD master pejabat (Nama, NIP, Jabatan, Tupoksi, upload Foto Drive, tampil dashboard), CRUD akun internal tertaut `id_pejabat` & `telegram_chat_id`, serta panel konfigurasi, aktivasi **Balasan Otomatis `/start`** (via relay `src/app/api/telegram-webhook/route.ts`), dan uji coba **Notifikasi Bot Telegram 24/7**.
+  - `src/components/panel/NotifyLeaderWaButton.tsx` — Tombol **Kabari WA Pimpinan / Sekr.** khusus `RESEPSIONIS` (Front Office) & `SUPER_ADMIN` dengan draf pesan resmi otomatis ke nomor WA pejabat tujuan / Sekretariat (atau pemilih kontak WA bila nomor belum diisi).
+  - `src/components/panel/AdminSettingsTab.tsx` — Khusus `SUPER_ADMIN`: CRUD master pejabat (Nama, NIP, Jabatan, Tupoksi, **No. WA Internal**, upload Foto Drive, tampil dashboard), CRUD akun internal tertaut `id_pejabat` & `telegram_chat_id`, serta panel konfigurasi **Notifikasi Bot Telegram 24/7**, aktivasi **Menu Interaktif & Balasan `/start`**, dan **Gemini API Key (Asisten AI opsional)**.
 
 ## 3. Panduan Update Backend Google Apps Script (Setiap Perubahan `backend-gas/Code.gs`)
 1. Buka editor Google Apps Script yang terikat ke Google Sheets database SIGAP TAMU.

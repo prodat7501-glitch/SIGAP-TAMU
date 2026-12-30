@@ -23,6 +23,7 @@ import {
 } from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
 import { ConfirmDeleteModal } from '@/components/panel/ConfirmDeleteModal';
+import { NotifyLeaderWaButton } from '@/components/panel/NotifyLeaderWaButton';
 import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
 import { getGuestHistorySummary } from '@/lib/guest-history';
 import {
@@ -427,6 +428,21 @@ export function PlannedVisitsList({
                     <MessageCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Kirim Kabar WA ({p.no_whatsapp})</span>
                   </a>
+                )}
+                {canRouteAll && (
+                  <NotifyLeaderWaButton
+                    kind="PLAN"
+                    code={p.kode_rencana}
+                    guestName={p.nama_tamu}
+                    instansi={p.asal_instansi}
+                    rombongan={p.jumlah_rombongan || 1}
+                    tujuan={p.tujuan_pejabat}
+                    kategori={p.kategori_keperluan}
+                    maksud={p.maksud_tujuan}
+                    tanggalRencana={p.tanggal_rencana}
+                    jamRencana={p.jam_rencana}
+                    officials={officials}
+                  />
                 )}
               </div>
 

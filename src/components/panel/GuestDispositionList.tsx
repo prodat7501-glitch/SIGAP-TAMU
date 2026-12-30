@@ -28,6 +28,7 @@ import {
 } from '@/lib/gas-api';
 import { ModernSelect } from '@/components/ModernSelect';
 import { ConfirmDeleteModal } from '@/components/panel/ConfirmDeleteModal';
+import { NotifyLeaderWaButton } from '@/components/panel/NotifyLeaderWaButton';
 import { GuestHistoryBadge } from '@/components/panel/GuestHistoryBadge';
 import { getGuestHistorySummary } from '@/lib/guest-history';
 import {
@@ -504,6 +505,21 @@ export function GuestDispositionList({
                           <span>Kirim Kabar WA ({plan.no_whatsapp})</span>
                         </a>
                       )}
+                      {canRouteAll && (
+                        <NotifyLeaderWaButton
+                          kind="PLAN"
+                          code={plan.kode_rencana}
+                          guestName={plan.nama_tamu}
+                          instansi={plan.asal_instansi}
+                          rombongan={plan.jumlah_rombongan || 1}
+                          tujuan={plan.tujuan_pejabat}
+                          kategori={plan.kategori_keperluan}
+                          maksud={plan.maksud_tujuan}
+                          tanggalRencana={plan.tanggal_rencana}
+                          jamRencana={plan.jam_rencana}
+                          officials={officials}
+                        />
+                      )}
                       {plan.catatan_petugas && (
                         <span className="text-[#78716C]">
                           Catatan: {plan.catatan_petugas}
@@ -748,6 +764,20 @@ export function GuestDispositionList({
 
                 {/* Tombol Aksi Disposisi Cepat */}
                 <div className="pt-3 border-t border-[#E7E5E4] flex flex-wrap items-center gap-2">
+                  {canRouteAll && (
+                    <NotifyLeaderWaButton
+                      kind="GUEST"
+                      code={guest.kode_tiket}
+                      guestName={guest.nama_tamu}
+                      instansi={guest.asal_instansi}
+                      rombongan={guest.jumlah_rombongan || 1}
+                      tujuan={guest.tujuan_pejabat}
+                      kategori={guest.kategori_keperluan}
+                      maksud={guest.maksud_tujuan}
+                      waktuLabel={formatIndonesianDateTime(guest.waktu_masuk)}
+                      officials={officials}
+                    />
+                  )}
                   {(guest.status_kunjungan === 'MENUNGGU_KONFIRMASI' ||
                     guest.status_kunjungan === 'DIALIHKAN') && (
                     <>

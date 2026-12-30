@@ -30,6 +30,7 @@ Spreadsheet terhubung otomatis dengan Google Apps Script (`SpreadsheetApp.getAct
 | J | `url_foto_pejabat` | URL String | URL foto pejabat di Google Drive / eksternal |
 | K | `drive_foto_pejabat_id` | String | ID file foto pejabat di Google Drive (dipertahankan saat edit profil tanpa ganti foto) |
 | L | `tampil_dashboard` | Boolean | `TRUE` = tampil pada papan Kehadiran Pimpinan di Dashboard publik (sekaligus cakupan akses `SEKRETARIS`) |
+| M | `no_whatsapp_pejabat` | String | Opsional, **khusus internal** (dihapus otomatis di `getPublicStatus` agar tidak bocor ke publik) — nomor WA pejabat/sekretariat untuk tombol **Kabari WA Pimpinan / Sekr.** Front Office |
 
 ### Sheet 2: `DATA_TAMU` (Log Utama Daftar Hadir Kunjungan)
 | Kolom | Nama Field | Tipe Data | Keterangan |
