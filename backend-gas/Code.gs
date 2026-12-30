@@ -3757,6 +3757,57 @@ function findOfficialsMentionedInText_(lowerText, officials) {
   return matched;
 }
 
+function buildSinglePresenceText_(matchedList) {
+  var mLines = ['<b>STATUS KEHADIRAN SAAT INI</b>'];
+  for (var mo = 0; mo < Math.min(matchedList.length, 4); mo++) {
+    var offM = matchedList[mo];
+    var iconSt = offM.status_kehadiran === 'ADA_DI_KANTOR' ? '🟢' : offM.status_kehadiran === 'SEDANG_RAPAT' ? '🟡' : '🔴';
+    var isLeadOff = isOfficialVisibleOnDashboard_(offM.tampil_dashboard);
+    var cleanNoteBot = cleanPublicNoteForBot_(offM.keterangan_publik, offM.status_kehadiran, isLeadOff);
+    mLines.push(
+      '',
+      iconSt + ' <b>' + escapeTelegramHtml_(offM.nama_pejabat) + '</b>',
+      '<i>' + escapeTelegramHtml_(offM.jabatan) + '</i>',
+      'Status: <b>' + escapeTelegramHtml_(formatPresenceLabelId_(offM.status_kehadiran)) + '</b>',
+      cleanNoteBot ? 'Ket: ' + escapeTelegramHtml_(cleanNoteBot) : ''
+    );
+  }
+  return mLines.filter(Boolean).join('\n');
+}
+
+function buildAllPresenceText_(officials, filterSt) {
+  var leaders = [];
+  var staff = [];
+  for (var li = 0; li < officials.length; li++) {
+    var oL = officials[li];
+    if (filterSt && String(oL.status_kehadiran || '').toUpperCase() !== filterSt) continue;
+    var ic = oL.status_kehadiran === 'ADA_DI_KANTOR' ? '🟢' : oL.status_kehadiran === 'SEDANG_RAPAT' ? '🟡' : '🔴';
+    var row = ic + ' <b>' + escapeTelegramHtml_(oL.nama_pejabat) + '</b> — ' + escapeTelegramHtml_(formatPresenceLabelId_(oL.status_kehadiran));
+    if (isOfficialVisibleOnDashboard_(oL.tampil_dashboard)) {
+      leaders.push(row);
+    } else {
+      staff.push(row);
+    }
+  }
+  var heading = filterSt
+    ? '<b>KEHADIRAN (' + escapeTelegramHtml_(formatPresenceLabelId_(filterSt).toUpperCase()) + ')</b>'
+    : '<b>DAFTAR KEHADIRAN LENGKAP</b>';
+  var lines = [heading];
+  if (leaders.length === 0 && staff.length === 0) {
+    lines.push('', 'Tidak ada pimpinan atau pegawai dengan status tersebut saat ini.');
+    return lines.join('\n');
+  }
+  if (leaders.length > 0) {
+    lines.push('', '<b>Pimpinan Utama:</b>');
+    lines = lines.concat(leaders);
+  }
+  if (staff.length > 0) {
+    lines.push('', '<b>Pejabat &amp; Pegawai Sekretariat:</b>');
+    lines = lines.concat(staff);
+  }
+  return lines.join('\n');
+}
+
 function tryLocalSmartAnswer_(rawText, user, appUrl) {
   var text = String(rawText || '').trim();
   if (!text) return null;
@@ -3901,48 +3952,36 @@ function tryLocalSmartAnswer_(rawText, user, appUrl) {
     }
   }
 
-  // 5. Status kehadiran pejabat (spesifik nama maupun kolektif)
-  var asksPresence = /\b(ada di kantor|sedang apa|hadir|rapat|dinas luar|tidak di tempat|status|di kantor|posisi|keberadaan|dimana|di mana)\b/.test(lower);
+  // 5. Status kehadiran pejabat/pegawai (spesifik nama, atau tanya nama dulu bila belum disebut)
+  var asksPresence = /\b(ada di kantor|sedang apa|hadir|rapat|dinas luar|tidak di tempat|status|kehadiran|di kantor|posisi|keberadaan|dimana|di mana|cek pegawai|cek pimpinan)\b/.test(lower);
   var mentionedOffs = findOfficialsMentionedInText_(lower, officials);
   if (asksPresence && mentionedOffs.length > 0 && !/\b(tamu|rencana|jadwal|kunjungan|antrean)\b/.test(lower)) {
-    var mLines = ['<b>STATUS KEHADIRAN SAAT INI</b>'];
-    for (var mo = 0; mo < Math.min(mentionedOffs.length, 4); mo++) {
-      var offM = mentionedOffs[mo];
-      var iconSt = offM.status_kehadiran === 'ADA_DI_KANTOR' ? '🟢' : offM.status_kehadiran === 'SEDANG_RAPAT' ? '🟡' : '🔴';
-      var isLeadOff = isOfficialVisibleOnDashboard_(offM.tampil_dashboard);
-      var cleanNoteBot = cleanPublicNoteForBot_(offM.keterangan_publik, offM.status_kehadiran, isLeadOff);
-      mLines.push(
-        '',
-        iconSt + ' <b>' + escapeTelegramHtml_(offM.nama_pejabat) + '</b>',
-        '<i>' + escapeTelegramHtml_(offM.jabatan) + '</i>',
-        'Status: <b>' + escapeTelegramHtml_(formatPresenceLabelId_(offM.status_kehadiran)) + '</b>',
-        cleanNoteBot ? 'Ket: ' + escapeTelegramHtml_(cleanNoteBot) : ''
-      );
-    }
-    return mLines.filter(Boolean).join('\n');
+    return buildSinglePresenceText_(mentionedOffs);
   }
-  if (/\b(siapa.*(ada|rapat|dinas|tidak di tempat|hadir)|status.*(pimpinan|pejabat|kehadiran)|kehadiran.*(pimpinan|pejabat|hari ini)|daftar.*(pimpinan|pejabat))\b/.test(lower)) {
-    var filterSt = '';
-    if (lower.indexOf('rapat') !== -1) filterSt = 'SEDANG_RAPAT';
-    else if (lower.indexOf('dinas') !== -1) filterSt = 'DINAS_LUAR';
-    else if (lower.indexOf('tidak di tempat') !== -1) filterSt = 'TIDAK_DI_TEMPAT';
-    else if (lower.indexOf('ada') !== -1 || lower.indexOf('hadir') !== -1) filterSt = 'ADA_DI_KANTOR';
+  if (asksPresence && !/\b(tamu|rencana|jadwal|kunjungan|antrean|saya)\b/.test(lower)) {
+    var wantsAll = /\b(semua|seluruh|semuanya|daftar lengkap|semua pegawai|semua pimpinan)\b/.test(lower);
+    var specificFilter = '';
+    if (lower.indexOf('rapat') !== -1) specificFilter = 'SEDANG_RAPAT';
+    else if (lower.indexOf('dinas') !== -1) specificFilter = 'DINAS_LUAR';
+    else if (lower.indexOf('tidak di tempat') !== -1) specificFilter = 'TIDAK_DI_TEMPAT';
 
-    var listLines = ['<b>KEHADIRAN PIMPINAN &amp; PEJABAT</b>'];
-    var foundCount = 0;
-    for (var li = 0; li < officials.length; li++) {
-      var oL = officials[li];
-      var isDash = isOfficialVisibleOnDashboard_(oL.tampil_dashboard);
-      if (!filterSt && !isDash) continue;
-      if (filterSt && String(oL.status_kehadiran || '').toUpperCase() !== filterSt) continue;
-      foundCount++;
-      var ic = oL.status_kehadiran === 'ADA_DI_KANTOR' ? '🟢' : oL.status_kehadiran === 'SEDANG_RAPAT' ? '🟡' : '🔴';
-      listLines.push(ic + ' <b>' + escapeTelegramHtml_(oL.nama_pejabat) + '</b> — ' + escapeTelegramHtml_(formatPresenceLabelId_(oL.status_kehadiran)));
+    if (wantsAll || specificFilter) {
+      return buildAllPresenceText_(officials, specificFilter);
     }
-    if (foundCount === 0) {
-      listLines.push('', 'Tidak ada pejabat dengan status tersebut saat ini.');
-    }
-    return listLines.join('\n');
+
+    // Jika belum menyebut nama dan belum bilang "semua", tanyakan dulu siapa yang ingin dicek
+    return {
+      text: 'Tentu! Siapa nama pimpinan atau pegawai yang ingin Anda cek status kehadirannya?\n\nKetik namanya (mis. <i>Windarto</i> atau <i>Eriyanto</i>), atau ketik <b>semua</b> jika ingin menampilkan seluruh daftar.',
+      markup: {
+        inline_keyboard: [
+          [
+            { text: '👥 Tampilkan Semua', callback_data: 'pres:all' },
+            { text: '❌ Batal', callback_data: 'cancel_state' }
+          ]
+        ]
+      },
+      setState: { kind: 'ASK_PRESENCE' }
+    };
   }
 
   // 6. Pertanyaan data internal (khusus akun internal tertaut)
@@ -4784,20 +4823,41 @@ function handleTelegramWebhook_(payload) {
       return { ok: true, replied: false };
     }
 
-    var cbUser = findActiveUserByTelegramChatId_(cbChatId);
-    if (!cbUser) {
-      answerTelegramCallback_(cfg.token, cbId, 'Akun Telegram Anda belum ditautkan oleh Super Admin.', true);
-      return { ok: true, replied: false };
-    }
-
     var stateCache = CacheService.getScriptCache();
     var stateKey = 'TG_STATE_' + cbChatId;
+
+    // Aksi publik: Tampilkan Semua Kehadiran & Batal (boleh juga sebelum akun ditautkan)
+    if (cbData === 'pres:all') {
+      stateCache.remove(stateKey);
+      answerTelegramCallback_(cfg.token, cbId, 'Menampilkan seluruh daftar kehadiran.', false);
+      var allOffPres = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+      sendTelegramReply_(
+        cfg.token,
+        cbChatId,
+        buildAllPresenceText_(allOffPres, ''),
+        findActiveUserByTelegramChatId_(cbChatId) ? getMainReplyKeyboardMarkup_() : null
+      );
+      return { ok: true, replied: true };
+    }
 
     if (cbData === 'cancel_state') {
       stateCache.remove(stateKey);
       answerTelegramCallback_(cfg.token, cbId, 'Dibatalkan.', false);
-      editTelegramMessageText_(cfg.token, cbChatId, cbMsgId, 'Input dibatalkan. Ketik /menu untuk membuka menu utama.', getMainMenuMarkup_());
+      var cancelUser = findActiveUserByTelegramChatId_(cbChatId);
+      editTelegramMessageText_(
+        cfg.token,
+        cbChatId,
+        cbMsgId,
+        'Permintaan dibatalkan.',
+        cancelUser ? getMainMenuMarkup_() : undefined
+      );
       return { ok: true, replied: true };
+    }
+
+    var cbUser = findActiveUserByTelegramChatId_(cbChatId);
+    if (!cbUser) {
+      answerTelegramCallback_(cfg.token, cbId, 'Akun Telegram Anda belum ditautkan oleh Super Admin.', true);
+      return { ok: true, replied: false };
     }
 
     if (cbData === 'menu:home') {
@@ -5199,6 +5259,78 @@ function handleTelegramWebhook_(payload) {
     }
   }
 
+  // Tangani balasan atas pertanyaan "siapa nama yang ingin dicek?" (ASK_PRESENCE — boleh untuk semua pengguna privat)
+  if (rawState) {
+    var stCheck = null;
+    try { stCheck = JSON.parse(rawState); } catch (pe) {}
+    if (stCheck && stCheck.kind === 'ASK_PRESENCE') {
+      var ansLower = text.toLowerCase().replace(/[!.,?]+$/g, '').trim();
+      var allOffAns = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
+      if (/^(batal|tidak|tidak jadi|gak jadi|cancel|stop)$/.test(ansLower)) {
+        pCache.remove('TG_STATE_' + chatId);
+        return {
+          ok: true,
+          replied: sendTelegramReply_(
+            cfg.token,
+            chatId,
+            'Baik, dibatalkan. Silakan beri tahu bila butuh bantuan lainnya.',
+            chatUser ? getMainReplyKeyboardMarkup_() : null
+          )
+        };
+      }
+      if (/\b(semua|seluruh|semuanya|all|tampilkan semua|semua saja)\b/.test(ansLower)) {
+        pCache.remove('TG_STATE_' + chatId);
+        return {
+          ok: true,
+          replied: sendTelegramReply_(
+            cfg.token,
+            chatId,
+            buildAllPresenceText_(allOffAns, ''),
+            chatUser ? getMainReplyKeyboardMarkup_() : null
+          )
+        };
+      }
+      var foundAns = findOfficialsMentionedInText_(ansLower, allOffAns);
+      if (foundAns.length === 0 && ansLower.length >= 3) {
+        for (var fa = 0; fa < allOffAns.length; fa++) {
+          if (String(allOffAns[fa].nama_pejabat || '').toLowerCase().indexOf(ansLower) !== -1) {
+            foundAns.push(allOffAns[fa]);
+          }
+        }
+      }
+      if (foundAns.length > 0) {
+        pCache.remove('TG_STATE_' + chatId);
+        return {
+          ok: true,
+          replied: sendTelegramReply_(
+            cfg.token,
+            chatId,
+            buildSinglePresenceText_(foundAns),
+            chatUser ? getMainReplyKeyboardMarkup_() : null
+          )
+        };
+      }
+      // Belum cocok — beri tahu dengan ramah dan biarkan state aktif 5 menit lagi
+      pCache.put('TG_STATE_' + chatId, JSON.stringify({ kind: 'ASK_PRESENCE' }), 300);
+      return {
+        ok: true,
+        replied: sendTelegramReply_(
+          cfg.token,
+          chatId,
+          'Maaf, nama <b>' + escapeTelegramHtml_(cleanText_(text, 60)) + '</b> tidak ditemukan pada daftar pimpinan/pegawai.\nCoba ketik nama panggilan lain atau tekan tombol di bawah untuk melihat semuanya.',
+          {
+            inline_keyboard: [
+              [
+                { text: '👥 Tampilkan Semua', callback_data: 'pres:all' },
+                { text: '❌ Batal', callback_data: 'cancel_state' }
+              ]
+            ]
+          }
+        )
+      };
+    }
+  }
+
   if (rawState && chatUser) {
     pCache.remove('TG_STATE_' + chatId);
     var parsedState = JSON.parse(rawState);
@@ -5259,6 +5391,20 @@ function handleTelegramWebhook_(payload) {
   // 1. Penjawab lokal cerdas langsung dari Google Sheets (INSTAN, 0 kuota, RBAC-aman)
   var localAnswer = tryLocalSmartAnswer_(text, chatUser, cfg.appUrl);
   if (localAnswer) {
+    if (typeof localAnswer === 'object' && localAnswer.text) {
+      if (localAnswer.setState) {
+        pCache.put('TG_STATE_' + chatId, JSON.stringify(localAnswer.setState), 300);
+      }
+      return {
+        ok: true,
+        replied: sendTelegramReply_(
+          cfg.token,
+          chatId,
+          localAnswer.text,
+          localAnswer.markup || (chatUser ? getMainReplyKeyboardMarkup_() : null)
+        )
+      };
+    }
     return {
       ok: true,
       replied: sendTelegramReply_(
