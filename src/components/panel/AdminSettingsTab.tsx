@@ -1285,7 +1285,7 @@ export function AdminSettingsTab({
                   onChange={(e) => setTgAiKeyInput(e.target.value)}
                   placeholder={
                     tgConfig?.ai_configured
-                      ? `Key AI tersimpan (${tgConfig.ai_model || 'gemini-2.5-flash'}) — biarkan kosong jika tidak diganti`
+                      ? `Key AI tersimpan (${tgConfig.ai_model && tgConfig.ai_model !== 'auto-flash' ? tgConfig.ai_model : 'otomatis model Flash terbaru'}) — biarkan kosong jika tidak diganti`
                       : 'Tempel Gemini API Key di sini (disimpan aman di Script Properties GAS)'
                   }
                   className="sigap-input text-xs"
