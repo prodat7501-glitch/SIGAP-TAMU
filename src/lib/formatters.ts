@@ -24,7 +24,7 @@ export const LEADER_STATUS_META: Record<
     label: 'Ada',
     shortLabel: 'Ada',
     defaultDescription:
-      'Pimpinan saat ini berada di kantor dan dapat menerima tamu.',
+      'Saat ini berada di kantor dan dapat menerima tamu.',
     dotColor: 'bg-[#15803D]',
     badgeBg: 'bg-[#F0FDF4]',
     badgeText: 'text-[#15803D]',
@@ -37,7 +37,7 @@ export const LEADER_STATUS_META: Record<
     label: 'Sedang Rapat / Terbatas',
     shortLabel: 'Sedang Rapat',
     defaultDescription:
-      'Pimpinan sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.',
+      'Sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.',
     dotColor: 'bg-[#B45309]',
     badgeBg: 'bg-[#FFFBEB]',
     badgeText: 'text-[#B45309]',
@@ -50,7 +50,7 @@ export const LEADER_STATUS_META: Record<
     label: 'Dinas Luar',
     shortLabel: 'Dinas Luar',
     defaultDescription:
-      'Pimpinan sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.',
+      'Sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.',
     dotColor: 'bg-[#B91C1C]',
     badgeBg: 'bg-[#FEF2F2]',
     badgeText: 'text-[#B91C1C]',
@@ -63,7 +63,7 @@ export const LEADER_STATUS_META: Record<
     label: 'Tidak di Tempat',
     shortLabel: 'Tidak di Tempat',
     defaultDescription:
-      'Pimpinan sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.',
+      'Sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat atau pegawai yang mewakili.',
     dotColor: 'bg-[#B91C1C]',
     badgeBg: 'bg-[#FEF2F2]',
     badgeText: 'text-[#B91C1C]',

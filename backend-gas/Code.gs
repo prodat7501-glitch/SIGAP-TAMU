@@ -2979,16 +2979,38 @@ function getMondayKey_(dateObj) {
 function getDefaultLeaderNote_(status) {
   switch (status) {
     case 'ADA_DI_KANTOR':
-      return 'Pimpinan saat ini berada di kantor dan dapat menerima tamu.';
+      return 'Saat ini berada di kantor dan dapat menerima tamu.';
     case 'SEDANG_RAPAT':
-      return 'Pimpinan sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.';
+      return 'Sedang mengikuti rapat. Permohonan Anda tetap dicatat dan akan diteruskan setelah rapat selesai.';
     case 'DINAS_LUAR':
-      return 'Pimpinan sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.';
+      return 'Sedang melaksanakan dinas luar. Kunjungan dapat diarahkan ke sekretariat.';
     case 'TIDAK_DI_TEMPAT':
-      return 'Pimpinan sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat yang mewakili.';
+      return 'Sedang tidak berada di tempat. Kunjungan dapat diarahkan ke pejabat atau pegawai yang mewakili.';
     default:
       return '';
   }
+}
+
+function cleanPublicNoteForBot_(rawNote, status, isLeader) {
+  var note = String(rawNote || '').trim();
+  if (!note) return '';
+  var lower = note.toLowerCase();
+  // Untuk status Ada, hindari teks baku berulang "(Pimpinan saat ini berada di kantor...)"
+  if (String(status || '').toUpperCase() === 'ADA_DI_KANTOR') {
+    if (
+      lower.indexOf('berada di kantor') !== -1 ||
+      lower.indexOf('dapat menerima tamu') !== -1
+    ) {
+      return '';
+    }
+  }
+  if (!isLeader) {
+    note = note.replace(/^Pimpinan\s+/i, '');
+    if (note) {
+      note = note.charAt(0).toUpperCase() + note.slice(1);
+    }
+  }
+  return note;
 }
 
 function formatDatePart_(dateObj, pattern) {
@@ -3887,12 +3909,14 @@ function tryLocalSmartAnswer_(rawText, user, appUrl) {
     for (var mo = 0; mo < Math.min(mentionedOffs.length, 4); mo++) {
       var offM = mentionedOffs[mo];
       var iconSt = offM.status_kehadiran === 'ADA_DI_KANTOR' ? '🟢' : offM.status_kehadiran === 'SEDANG_RAPAT' ? '🟡' : '🔴';
+      var isLeadOff = isOfficialVisibleOnDashboard_(offM.tampil_dashboard);
+      var cleanNoteBot = cleanPublicNoteForBot_(offM.keterangan_publik, offM.status_kehadiran, isLeadOff);
       mLines.push(
         '',
         iconSt + ' <b>' + escapeTelegramHtml_(offM.nama_pejabat) + '</b>',
         '<i>' + escapeTelegramHtml_(offM.jabatan) + '</i>',
         'Status: <b>' + escapeTelegramHtml_(formatPresenceLabelId_(offM.status_kehadiran)) + '</b>',
-        offM.keterangan_publik ? 'Ket: ' + escapeTelegramHtml_(offM.keterangan_publik) : ''
+        cleanNoteBot ? 'Ket: ' + escapeTelegramHtml_(cleanNoteBot) : ''
       );
     }
     return mLines.filter(Boolean).join('\n');
@@ -4184,12 +4208,15 @@ function callGeminiAssistant_(question, user) {
   var officials = readSheetObjects_(CONFIG.SHEETS.STATUS_PIMPINAN);
   var publicOfficials = [];
   for (var i = 0; i < officials.length; i++) {
+    var isLeadCtx = isOfficialVisibleOnDashboard_(officials[i].tampil_dashboard);
+    var cleanedKet = cleanPublicNoteForBot_(officials[i].keterangan_publik, officials[i].status_kehadiran, isLeadCtx);
     publicOfficials.push({
       id: officials[i].id_pejabat,
       nama: officials[i].nama_pejabat,
       jabatan: officials[i].jabatan,
+      kategori: isLeadCtx ? 'Pimpinan Utama' : 'Pegawai / Sekretariat',
       status: formatPresenceLabelId_(officials[i].status_kehadiran),
-      keterangan: String(officials[i].keterangan_publik || '').slice(0, 140),
+      keterangan: cleanedKet ? cleanedKet.slice(0, 140) : '',
       tupoksi: String(officials[i].fungsi_tupoksi || '').slice(0, 200)
     });
   }
@@ -4247,6 +4274,8 @@ function callGeminiAssistant_(question, user) {
     'HANYA jawab berdasarkan DATA KONTEKS JSON berikut. Jangan mengarang data.',
     'Anda bersifat baca-saja: bila pengguna meminta mengubah status, menyetujui jadwal, atau menjadwalkan ulang, arahkan mereka untuk mengetik /menu atau menekan tombol aksi langsung.',
     'Jangan mengawali jawaban dengan kata "Halo" apabila pengguna tidak sedang menyapa (misalnya saat meminta maaf, berterima kasih, atau melanjutkan percakapan).',
+    'Untuk status kehadiran "Ada" tanpa keterangan khusus, cukup tulis "Status: Ada" tanpa menambahkan kalimat dalam kurung seperti "(Pimpinan saat ini berada di kantor...)".',
+    'Bedakan kategori "Pimpinan Utama" dan "Pegawai / Sekretariat"; jangan menyebut pegawai non-pimpinan sebagai "Pimpinan".',
     'Jangan pernah menampilkan NIK, nomor WhatsApp mentah, PIN, atau data pejabat lain di luar konteks yang diberikan.',
     'Tulis teks polos rapi dengan tanda hubung/poin. DILARANG memakai format Markdown seperti **tebal** atau tag HTML.'
   ].join(' ');
